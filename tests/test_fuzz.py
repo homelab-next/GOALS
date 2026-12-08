@@ -1,4 +1,4 @@
-"""A seeded fuzz of hostile and merely odd input driven through add, approve and reject, and read back by get, list, gaps, export and
+"""A seeded fuzz of hostile and merely odd input driven through add, approve and reject, and read back by get, list, gaps and
 authorities.
 
 For every seed, in a temporary folder: never a traceback, never an internal fault, never exit 1 for honest or merely odd input except a write the checker refuses, with its reasons (a
@@ -105,7 +105,6 @@ def drive(seed, root):
     catalogue = ["--catalogue", str(snap)] if snap is not None else []
     run.go(["list", "--data", data, "--as-of", "2026-05-01", *catalogue])
     run.go(["gaps", "--data", data, "--as-of", rng.choice(["2026-01-01", "2026-12-31"]), *catalogue])
-    run.go(["export", "--for", "strat2task", "--data", data, "--as-of", "2026-05-01"])
     run.go(["authorities", "--data", data, "--as-of", "2026-05-01", *catalogue])
     run.go(["authorities", "--for", "clear", "--data", data])
     return run, data

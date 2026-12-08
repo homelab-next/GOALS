@@ -60,3 +60,11 @@ builder's 30 points and the checker's 21 into one list. Each has a test in tests
 - K20. The MCP server limits tool calls to 600 a minute (the one clock it reads); the 601st is refused as `rate-limited`.
 - Every write is checked by the independent checker before it is kept: the folder as it would be after the write is checked, and a write that would ADD a hard problem is refused with exit 1, the checker's reasons in the answer, nothing written. A problem the folder already had is not the write's. `goals check` runs the checker over a folder.
 
+## Decided 2026-12-08: GOALS reads Strat2Task; the export toward Strat2Task is retired
+
+The owner reversed the direction. GOALS now comes AFTER Strat2Task in the main loop: `goals phase` reads Strat2Task's phase
+document, the owner's lines of effort and operation and a period, and hands back the goals for the period (`docs/phase-spec.md`).
+`goals export --for strat2task` and its schema `goals-context/1` are retired: the command and its tests are removed (this is the
+one removal of the change). `goals authorities` stays: authorities, who may decide what by role, are GOALS's reference content and
+are shown in the phase document too. The record commands (add, template, approve, reject, list, get, gaps, check) stay as they were.
+The independent checker (`goalslib/lint.py`) is not changed: it can still judge a `goals-context/1` document, nothing makes one.

@@ -114,12 +114,12 @@ def _checked(data, spec, work):
     out += [f"the checker does not refuse the hand edit: expected {code}" for code in damaged
             if not any(p.split(" ", 1)[0] == code for p in found)]
     as_of = spec.get("expect", {}).get("as_of")
-    for argv in (["list"], ["gaps"], ["export", "--for", "strat2task"], ["authorities"]):
+    for argv in (["list"], ["gaps"], ["authorities"]):
         argv = argv + (["--as-of", as_of] if as_of else [])
         code, document = command([*argv, "--json", "--data", data])
         if document is not None and document.get("ok") is not None:
             out += [f"the checker judges {argv[0]}: {p}" for p in lint.check_answer(document, data, as_of)]
-            if argv[0] in ("export", "authorities") and document.get("ok"):
+            if argv[0] == "authorities" and document.get("ok"):
                 out += [f"the checker judges the {argv[0]} document: {p}" for p in lint.check_export(document, data, as_of)]
     made = 0
     for name in breaks.names() if not found else ():       # a folder already refused would refuse every break

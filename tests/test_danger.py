@@ -134,7 +134,7 @@ class Everywhere(unittest.TestCase):
 
     def test_the_invented_examples_are_not_withheld_anywhere(self):
         for command in (["list"], ["gaps"], ["get", "DOC-0001"], ["get", "OBJ-0001"], ["get", "AUT-0001"], ["get", "DEC-0001"],
-                        ["export", "--for", "strat2task"], ["authorities"]):
+                        ["authorities"]):
             with self.subTest(command):
                 _, found, _ = run_json(command)
                 self.assertNotIn("[withheld", json.dumps(found))

@@ -65,14 +65,14 @@ def judged(argv, document):
     from goalslib import lint
     argv = [str(a) for a in argv]
     command = argv[0] if argv else ""
-    if command not in ("get", "list", "gaps", "export", "authorities", "add", "approve", "reject"):
+    if command not in ("get", "list", "gaps", "authorities", "add", "approve", "reject"):
         return []
     folder = _option(argv, "--data") or str(EXAMPLES)
     as_of = _option(argv, "--as-of")
     try:
         cats = [a for i, a in enumerate(argv) if i and argv[i - 1] == "--catalogue"]
         problems = lint.check_answer(document, folder, as_of, cats)
-        if command in ("export", "authorities") and document.get("ok"):
+        if command == "authorities" and document.get("ok"):
             problems += lint.check_export(document, folder, as_of)
     except (lint.FolderUnreadable, ValueError):
         return []

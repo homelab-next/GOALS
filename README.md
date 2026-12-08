@@ -9,8 +9,8 @@ done because of it.
 
 **Status: usable for exercises only. It has not been reviewed by a person.** Stages A and B of the design (`docs/design.md`) are
 built: the five records (document, objective, line of effort, authority, decision), `add` from TOML files read as hostile input,
-`approve` and `reject` as stated claims, the state derived on every read, the gaps in their exact wording, the two exports
-(`goals-context/1` for Strat2Task, `goals-authorities/1`), reference checks against catalogue snapshots, the private overlay and
+`approve` and `reject` as stated claims, the state derived on every read, the gaps in their exact wording, the
+authorities export (`goals-authorities/1`; the export toward Strat2Task is retired, see below), reference checks against catalogue snapshots, the private overlay and
 the read-only MCP server (600 calls a minute at most), and the independent checker (`goalslib/lint.py`, written from the
 design alone, importing nothing of the library): every write is checked before it is kept, and `goals check` runs it over a
 data folder. Not built: authenticated decisions (the host's work, so `approved` and `rejected` do not exist yet), the
@@ -45,8 +45,7 @@ goals add authority goalslib/data/inputs/aut-3.toml --catalogue goalslib/data/ca
 goals approve OBJ-0002 --by "Reviewer Two" --date 2026-03-12   # a dry run
 goals reject OBJ-0002 --by "Reviewer Two" --date 2026-03-12 --reason "Too broad." --json
 goals reject OBJ-0002 --by "Reviewer Two" --date 2026-03-12   # exit 1: a reject needs a reason
-goals export --for strat2task --as-of 2026-06-01 --json
-goals export --for strat2task --as-of 2026-06-01 --document   # the goals-context/1 document alone
+goals export --for strat2task   # exit 2: the export toward Strat2Task is retired
 goals check --as-of 2026-06-01   # the independent checker over the data folder: exit 0 clean, 3 notes, 1 a problem
 goals authorities --for clear --as-of 2026-06-01
 goals authorities --as-of 2026-06-01 --json
@@ -60,6 +59,9 @@ one ID); 2 input not known or unreadable (an unknown ID, a data folder that cann
 A gap is never an error: `gaps` exits 0. `goals check` exits 0 clean, 3 with only notes, 1 with a hard problem (the problems are
 in the answer's error), 2 when the folder cannot be read. A write the checker refuses (a parent-objective cycle, a record that
 replaces itself, a `valid_from` after `valid_until`, ...) exits 1 with its reasons and stores nothing. A traceback never reaches standard output.
+
+**The export toward Strat2Task is retired (2026-12-08).** GOALS reads Strat2Task's phase document now (the `phase` verb, built next):
+`goals export --for strat2task` and the schema `goals-context/1` are gone. The record commands and `goals authorities` stay.
 
 ## The records
 
@@ -91,16 +93,15 @@ are read; every cut is counted (exit 3). A reference `<token>:<id>` in a scope i
 (`library-catalogue/1` files, read as hostile data): one exact match is `references_checked`, none or several is a gap, no snapshot
 is a `defaults` row.
 
-## Decisions, gaps and exports
+## Decisions, gaps and the authorities export
 
 `goals approve ID --by NAME --date D` and `goals reject ID --by NAME --date D --reason TEXT` write a `goals-decision/1` bound to
 ONE record's hash. A typed name proves nothing, so every output says it is a claim written in a file. `goals gaps [--as-of D]`
 states every gap in the design's words: an objective with no parent document or no measure, a document with no objective, a line
 that names a missing objective, an authority with no issuing document, a level with no records, two authorities that cover one
-(library, gate, scope) with different roles, a lapsed authority, a record past its review date. `goals export --for strat2task`
-prints `goals-context/1`; `goals authorities [--for TOKEN]` prints `goals-authorities/1`, with lapsed, not-yet-valid, unapproved
-and replaced authorities listed apart and never as valid. Both only print: a person or the host places the file. Each is the
-`data` of the answer; `--document` prints the document alone.
+(library, gate, scope) with different roles, a lapsed authority, a record past its review date. `goals authorities [--for TOKEN]` prints
+`goals-authorities/1`, with lapsed, not-yet-valid, unapproved and replaced authorities listed apart and never as valid. It only
+prints: a person or the host places the file. It is the `data` of the answer; `--document` prints the document alone.
 
 ## Check
 

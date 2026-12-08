@@ -312,7 +312,7 @@ class Checker(unittest.TestCase):
             self.assertEqual(hook.call_count, 3)
             inproc(["get", "DOC-0001", "--data", root])
             inproc(["list", "--data", root])
-            inproc(["export", "--for", "strat2task", "--data", root])
+            inproc(["authorities", "--data", root])
             self.assertEqual(hook.call_count, 3)
 
     def test_a_refused_decision_writes_nothing(self):

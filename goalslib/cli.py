@@ -1,6 +1,6 @@
 """The goals command: describe the library, list what it holds, get one record or one part of it, list the gaps, write the
 catalogue, print a template, store records from files (add), state a person's decision on one (approve, reject), print the
-exports (export, authorities) and run the invented scenarios.
+authorities (authorities) and run the invented scenarios.
 
 With --json a command prints one library-answer/1 (or the catalogue or describe document) and nothing else; a command line
 that cannot be read is then answered with the error unknown-argument. Without --json it prints a text form. Only add, approve
@@ -19,7 +19,7 @@ from .canon import dumps
 from .model import TOKEN
 
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "examples")
-COMMANDS = ("describe", "catalogue", "get", "list", "gaps", "template", "add", "approve", "reject", "export", "authorities",
+COMMANDS = ("describe", "catalogue", "get", "list", "gaps", "template", "add", "approve", "reject", "authorities",
             "check", "scenarios")
 
 
@@ -77,9 +77,6 @@ def parser():
         dec.add_argument("--date", required=True, help="YYYY-MM-DD: nothing here reads a clock")
         if word == "reject":
             dec.add_argument("--reason", help="why (required: a reject without one is refused)")
-    exp = sub.add_parser("export", parents=[common, asof], help="print goals-context/1 for a library")
-    exp.add_argument("--for", dest="target", required=True, metavar="TOKEN")
-    exp.add_argument("--document", action="store_true", help="print the goals-context/1 document alone, not the answer")
     aut = sub.add_parser("authorities", parents=[common, snaps, asof], help="print goals-authorities/1")
     aut.add_argument("--for", dest="target", metavar="TOKEN")
     aut.add_argument("--document", action="store_true", help="print the goals-authorities/1 document alone, not the answer")
@@ -101,10 +98,6 @@ def text_of(document):
     out = [head] + [f"note: {note}" for note in document["notes"]]
     if "text" in data:
         out.append(data["text"])
-    elif data.get("schema") == "goals-context/1":
-        for kind in ("documents", "objectives", "lines"):
-            out += [f"{kind[:-1]}  {row['id']}  {row['label']}  {row['state']}  "
-                    f"{row.get('title') or row.get('statement') or row.get('name')}" for row in data[kind]]
     elif data.get("schema") == "goals-authorities/1":
         for kind in ("authorities", "lapsed", "not_yet_valid", "unapproved", "superseded"):
             out += [f"{kind}  {row['id']}  {row['state']}  {row['role']}" for row in data[kind]]
@@ -196,12 +189,9 @@ def main(argv=None):
             else:
                 document, code = decide.run(library, args.data, command, args.id, args.by, args.date,
                                             getattr(args, "reason", None), overlay=overlay)
-        elif command in ("export", "authorities"):
+        elif command == "authorities":
             try:
-                if command == "export":
-                    document, incomplete = export.context(library, args.target)
-                else:
-                    document, incomplete = export.authorities(library, args.target, snaps)
+                document, incomplete = export.authorities(library, args.target, snaps)
             except serve.Refusal as refusal:
                 document = contract.failure(command, refusal.code, str(refusal), private=library.private)
                 incomplete = False

@@ -50,16 +50,6 @@ class Folders(unittest.TestCase):
         self.assertTrue(found["cut"])
         self.assertTrue(all(len(r["conflicts"]) <= 20 for r in found2["data"]["unapproved"]))
 
-    def test_the_export_of_many_documents_and_objectives_is_quick(self):
-        root = tmp(self)
-        for n in range(1, 501):
-            put(root, document(n))
-            put(root, objective(n, parent_document=f"DOC-{n:04d}"))
-        with Timed() as took:
-            code, found, _ = inproc(["export", "--for", "strat2task", "--data", root])
-        self.assertEqual((code, len(found["data"]["documents"])), (0, 500))
-        self.assertLess(took.seconds, 3 * 10)
-
 
 class Snapshots(unittest.TestCase):
     def test_a_snapshot_of_20000_items_is_read_and_one_more_is_counted(self):

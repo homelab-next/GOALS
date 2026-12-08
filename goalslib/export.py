@@ -1,5 +1,6 @@
-"""The two exports (design 7): `goals-context/1` for Strat2Task and `goals-authorities/1`. Both are printed and never written
-into another library or the overlay: a person or the host places the file. Each is the `data` of a `library-answer/1`.
+"""The export (design 7): `goals-authorities/1`. It is printed and never written into another library or the overlay: a person or
+the host places the file. It is the `data` of a `library-answer/1`. (The other export, `goals-context/1` for Strat2Task, is retired:
+GOALS reads Strat2Task's phase document now; see docs/decisions.md.)
 
 Nothing is decided here. Only a record whose state is `approved-stated` is labelled `stated` (and that is a claim written in a
 file); every other is labelled `draft` beside its exact state. An authority is listed as valid only when it is approved-stated,
@@ -9,7 +10,7 @@ resolved. An authority only adds caution: nothing here lowers a gate a library s
 """
 
 from . import answer as view, contract, snapshot, text
-from .model import CONFLICTS_SHOWN, GAP, LEVELS, NOTES
+from .model import CONFLICTS_SHOWN, GAP, NOTES
 from .serve import Refusal, _token
 
 STATED_WORDS = ("approved-stated", "rejected-stated")
@@ -17,54 +18,6 @@ STATED_WORDS = ("approved-stated", "rejected-stated")
 
 def _label(state):
     return "stated" if state == "approved-stated" else "draft"
-
-
-def _level_key(record):
-    level = record.fields["level"]
-    return (LEVELS.index(level) if level in LEVELS else len(LEVELS), record.number)
-
-
-def context(library, target):
-    """(the answer, whether it is served incomplete) for `goals export --for TOKEN`."""
-    if text.fold(target or "") != "strat2task":
-        raise Refusal("bad-input", "the only export built is --for strat2task")
-    derived, store, shown = library.derived, library.store, view.Shown()
-    documents, objectives, lines = [], [], []
-    children = {}
-    for o in store.ordered("objective"):
-        children.setdefault(o.fields["parent_document"], []).append(o.id)
-    for record in sorted(store.records["document"].values(), key=_level_key):
-        f, label = record.fields, f"{record.id}"
-        state = derived.state[record.id]
-        documents.append({
-            "id": record.id, "level": f["level"], "title": shown.line(f["title"], f"title of {label}"),
-            "issuer": shown.line(f["issuer"], f"issuer of {label}"), "issued": f["issued"], "review_date": f["review_date"],
-            "state": state, "flags": derived.flags(record), "label": _label(state),
-            "objectives": children.get(record.id, [])})
-    for record in store.ordered("objective"):
-        f, label = record.fields, record.id
-        state = derived.state[record.id]
-        objectives.append({
-            "id": record.id, "statement": shown.line(f["statement"], f"statement of {label}"), "level": f["level"],
-            "parent_document": f["parent_document"], "parent_objective": f["parent_objective"],
-            "measures": [{k: shown.line(row[k], f"a measure of {label}") for k in ("name", "target", "observed")}
-                         for row in f["measures"][:view.LIST_CAP]],
-            "state": state, "flags": [], "label": _label(state)})
-    for record in store.ordered("line"):
-        f, label = record.fields, record.id
-        state = derived.state[record.id]
-        lines.append({"id": record.id, "name": shown.line(f["name"], f"name of {label}"),
-                      "objectives": list(f["objectives"][:view.LIST_CAP]),
-                      "end_state": shown.line(f["end_state"], f"end_state of {label}"), "state": state, "flags": [],
-                      "label": _label(state)})
-    document = {"schema": "goals-context/1", "library": text.fold(target), "version": _version(), "generated": library.as_of,
-                "as_of": library.as_of, "documents": documents, "objectives": objectives, "lines": lines}
-    notes = library.folder_notes() + shown.notes
-    if any(r["state"] in STATED_WORDS for r in documents + objectives + lines):
-        notes.append(NOTES["stated"])
-    notes += [] if library.as_of is not None else [NOTES["no_as_of"]]
-    return contract.answer("export", document, notes=list(dict.fromkeys(notes)), private=library.private), \
-        library.incomplete()
 
 
 def _version():

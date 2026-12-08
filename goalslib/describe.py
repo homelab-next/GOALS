@@ -27,7 +27,6 @@ SCHEMAS = {
     "goals-line/1": {"private": True, "form": "json", "hash": None},
     "goals-authority/1": {"private": True, "form": "json", "hash": None},
     "goals-decision/1": {"private": True, "form": "json", "hash": None},
-    "goals-context/1": {"private": True, "form": "json", "hash": None, "carried_in": "data of library-answer/1"},
     "goals-authorities/1": {"private": True, "form": "json", "hash": None, "carried_in": "data of library-answer/1"},
 }
 
@@ -45,8 +44,6 @@ COMMANDS = (
      "example": ["gaps", "--as-of", "2026-06-01", "--json"]},
     {"name": "template", "emits": contract.ANSWER, "arguments": ["kind"], "action_effect": "read-only",
      "example": ["template", "objective", "--json"]},
-    {"name": "export", "emits": contract.ANSWER, "arguments": ["for", "as-of", "document"], "action_effect": "read-only",
-     "example": ["export", "--for", "strat2task", "--as-of", "2026-06-01", "--json"]},
     {"name": "authorities", "emits": contract.ANSWER, "arguments": ["for", "as-of", "catalogue", "document"],
      "action_effect": "read-only", "example": ["authorities", "--for", "clear", "--as-of", "2026-06-01", "--json"]},
     {"name": "check", "emits": contract.ANSWER, "arguments": ["as-of", "catalogue"], "action_effect": "read-only",

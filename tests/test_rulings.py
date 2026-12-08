@@ -66,7 +66,7 @@ class Rulings(unittest.TestCase):
 
     def test_r18_a_stated_word_is_never_shown_without_the_stated_note(self):
         for argv in (["get", "DOC-0001"], ["list", "--state", "approved-stated"], ["list", "--kind", "decision"],
-                     ["export", "--for", "strat2task"], ["authorities"], ["get", "DEC-0001"], ["get", "DOC-0004"]):
+                     ["authorities"], ["get", "DEC-0001"], ["get", "DOC-0004"]):
             with self.subTest(argv):
                 _, found, _ = inproc(argv)
                 text = json.dumps(found["data"])
@@ -279,8 +279,7 @@ class Reconciliation(unittest.TestCase):
         self.assertEqual(lint.derive_gaps(str(root))[0:0], [])
 
     def test_k7_the_export_is_the_data_of_the_answer_and_document_prints_it_alone(self):
-        for argv, schema in ((["export", "--for", "strat2task", "--as-of", "2026-12-08"], "goals-context/1"),
-                             (["authorities", "--as-of", "2026-12-08"], "goals-authorities/1")):
+        for argv, schema in ((["authorities", "--as-of", "2026-12-08"], "goals-authorities/1"),):
             _, whole_answer, _ = inproc(argv)
             self.assertEqual(whole_answer["data"]["schema"], schema)
             code, out, _ = run([*argv, "--document"])
@@ -303,9 +302,9 @@ class Reconciliation(unittest.TestCase):
         self.assertEqual([r["id"] for r in found["data"]["superseded"]], ["AUT-0001"])
 
     def test_k9_generated_is_the_as_of_date_or_null_because_nothing_reads_a_clock(self):
-        _, found, _ = inproc(["export", "--for", "strat2task", "--as-of", "2026-12-08"])
+        _, found, _ = inproc(["authorities", "--as-of", "2026-12-08"])
         self.assertEqual((found["data"]["generated"], found["data"]["as_of"]), ("2026-12-08", "2026-12-08"))
-        _, found, _ = inproc(["export", "--for", "strat2task"])
+        _, found, _ = inproc(["authorities"])
         self.assertEqual((found["data"]["generated"], found["data"]["as_of"]), (None, None))
 
     def test_k10_for_token_keeps_the_authorities_with_an_entry_of_that_library_and_prints_only_those_entries(self):

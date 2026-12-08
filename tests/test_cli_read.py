@@ -207,10 +207,10 @@ class Describe(unittest.TestCase):
         code, found, _ = inproc(["describe"])
         self.assertEqual(code, 0)
         for schema in ("goals-document/1", "goals-objective/1", "goals-line/1", "goals-authority/1", "goals-decision/1",
-                       "goals-context/1", "goals-authorities/1", "library-answer/1"):
+                       "goals-authorities/1", "library-answer/1"):
             self.assertIn(schema, found["schemas"])
         self.assertEqual({c["name"] for c in found["commands"]}, {"describe", "catalogue", "get", "list", "gaps", "template",
-                                                                   "export", "authorities", "check", "scenarios", "add", "approve", "reject"})
+                                                                   "authorities", "check", "scenarios", "add", "approve", "reject"})
         self.assertEqual({c["name"]: c["action_effect"] for c in found["commands"] if c["action_effect"] == "changes"},
                          {"add": "changes", "approve": "changes", "reject": "changes"})
         self.assertEqual([t["name"] for t in found["tools"]], ["goals_describe", "goals_find", "goals_gaps", "goals_get", "goals_list"])
@@ -237,7 +237,7 @@ class Command(unittest.TestCase):
         self.assertEqual((code, out.splitlines()[0]), (0, "status: drafted; state: approved-stated"))
 
     def test_the_words_approved_and_rejected_do_not_exist_as_states_in_any_output(self):
-        for argv in (["list"], ["get", "OBJ-0001"], ["gaps"], ["export", "--for", "strat2task"], ["authorities"]):
+        for argv in (["list"], ["get", "OBJ-0001"], ["gaps"], ["authorities"]):
             _, out, _ = run([*argv, "--json"])
             self.assertNotIn('"approved"', out)
             self.assertNotIn('"rejected"', out)
