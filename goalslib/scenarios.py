@@ -16,7 +16,7 @@ import shutil
 import tempfile
 import tomllib
 
-from . import contract
+from . import breaks, contract, lint
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "scenarios")
 
@@ -48,7 +48,7 @@ def run_one(name):
     base = os.path.join(ROOT, name)
     with open(os.path.join(base, "scenario.toml"), "rb") as handle:
         spec = tomllib.load(handle)
-    problems = []
+    problems, made = [], 0
     work = tempfile.mkdtemp(prefix="goals-scenario-")
     try:
         data = os.path.join(work, "data")
@@ -78,6 +78,8 @@ def run_one(name):
                 if said not in whole and json.dumps(said)[1:-1] not in whole:
                     problems.append(f"{label}: the answer does not say: {said}")
         expect = spec.get("expect", {})
+        more, made = _checked(data, spec, work)
+        problems += more
         code, listed = command(["list", "--json", "--data", data])
         rows = {row["id"]: row for row in (listed or {}).get("data", {}).get("items", [])}
         for ident, want in sorted(expect.get("states", {}).items()):
@@ -98,7 +100,46 @@ def run_one(name):
     finally:
         shutil.rmtree(work, ignore_errors=True)
     return {"name": name, "title": spec.get("title", ""), "steps": len(spec["step"]), "problems": problems,
-            "ok": not problems}
+            "breaks": made, "ok": not problems}
+
+
+def _checked(data, spec, work):
+    """The folder the steps left, judged by the independent checker: no hard problem; the states and flags `list` shows equal
+    the derived ones, the gaps `gaps` lists equal the derived ones; then every deliberate break of a copy is refused."""
+    out = []
+    found, _ = lint.check_folder(data)
+    damaged = spec.get("expect", {}).get("hard", [])      # codes of the problems a hand edit in the steps is MEANT to cause
+    out += [f"the checker reports a problem in the stored folder: {p}" for p in found
+            if p.split(" ", 1)[0] not in damaged]
+    out += [f"the checker does not refuse the hand edit: expected {code}" for code in damaged
+            if not any(p.split(" ", 1)[0] == code for p in found)]
+    as_of = spec.get("expect", {}).get("as_of")
+    for argv in (["list"], ["gaps"], ["export", "--for", "strat2task"], ["authorities"]):
+        argv = argv + (["--as-of", as_of] if as_of else [])
+        code, document = command([*argv, "--json", "--data", data])
+        if document is not None and document.get("ok") is not None:
+            out += [f"the checker judges {argv[0]}: {p}" for p in lint.check_answer(document, data, as_of)]
+            if argv[0] in ("export", "authorities") and document.get("ok"):
+                out += [f"the checker judges the {argv[0]} document: {p}" for p in lint.check_export(document, data, as_of)]
+    made = 0
+    for name in breaks.names() if not found else ():       # a folder already refused would refuse every break
+        copy = os.path.join(work, "break")
+        shutil.copytree(data, copy)
+        try:
+            codes = breaks.apply(copy, name)
+            if codes is None:
+                continue
+            made += 1
+            refused, problems = breaks.refused(copy, codes)
+            if not refused:
+                out.append(f"the break `{name}` is not refused by the checker (expected {'/'.join(codes)}; it said: "
+                           f"{'; '.join(problems[:2]) or 'nothing'})")
+        finally:
+            shutil.rmtree(copy, ignore_errors=True)
+    least = 0 if found else spec.get("breaks", 8)
+    if made < least:
+        out.append(f"only {made} deliberate breaks apply to this folder, at least {least} are wanted")
+    return out, made
 
 
 def run_all(only=None):
@@ -113,8 +154,8 @@ def answer(results, private=False):
         document = contract.failure("scenarios", "rejected", f"{len(failed)} of {len(results)} scenarios failed",
                                     problems=problems, private=private)
         return document, contract.exit_of(document)
-    rows = [{"name": r["name"], "title": r["title"], "steps": r["steps"]} for r in results]
+    rows = [{"name": r["name"], "title": r["title"], "steps": r["steps"], "breaks": r["breaks"]} for r in results]
     data = {"scenarios": rows, "total": len(rows), "failed": 0, "more": 0,
-            "text": "\n".join(f"{r['name']}  steps {r['steps']}" for r in results)}
+            "text": "\n".join(f"{r['name']}  steps {r['steps']}  breaks refused {r['breaks']}" for r in results)}
     document = contract.answer("scenarios", data, private=private)
     return document, contract.exit_of(document)

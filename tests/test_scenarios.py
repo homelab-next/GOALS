@@ -3,7 +3,7 @@ import unittest
 from unittest import mock
 
 from goalslib import scenarios
-from .support import run_json
+from .support import EXAMPLES, run_json, tmp
 
 
 class Scenarios(unittest.TestCase):
@@ -16,6 +16,26 @@ class Scenarios(unittest.TestCase):
         for result in self.results:
             with self.subTest(result["name"]):
                 self.assertEqual(result["problems"], [])
+
+    def test_at_least_six_scenarios_have_eight_deliberate_breaks_each_refused_by_the_checker(self):
+        rich = [r for r in self.results if r["breaks"] >= 8]
+        self.assertGreaterEqual(len(rich), 6)
+        self.assertGreaterEqual(sum(r["breaks"] for r in self.results), 60)
+
+    def test_every_break_is_refused_by_the_checker_on_the_shipped_examples(self):
+        import os
+        import shutil
+        from goalslib import breaks
+        for name in breaks.names():
+            with self.subTest(name):
+                root = tmp(self)
+                copy = os.path.join(root, "x")
+                shutil.copytree(EXAMPLES, copy)
+                codes = breaks.apply(copy, name)
+                self.assertIsNotNone(codes)
+                refused, problems = breaks.refused(copy, codes)
+                self.assertTrue(refused, problems)
+                shutil.rmtree(root, ignore_errors=True)
 
     def test_the_scenarios_the_design_names_are_all_there(self):
         names = {r["name"] for r in self.results}

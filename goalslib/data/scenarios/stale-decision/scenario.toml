@@ -21,3 +21,7 @@ DOC-0001 = "draft"
 
 [expect.standing]
 DEC-0001 = "stale"
+
+[expect]
+# the edit by hand leaves the stored hash behind: the checker refuses the folder, and says why
+hard = ["G06"]

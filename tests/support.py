@@ -114,7 +114,11 @@ def run(argv, env=None, cwd=None):
     return done.returncode, done.stdout.decode("utf-8"), done.stderr.decode("utf-8")
 
 
-def run_json(argv, **kw):
+def run_json(argv, judge=True, **kw):
     """(exit code, the parsed answer, standard error) of a fresh process of the command, given --json."""
     code, out, err = run([*argv, "--json"], **kw)
-    return code, json.loads(out), err
+    document = json.loads(out)
+    if document.get("ok") is not None and judge and "--document" not in [str(a) for a in argv]:
+        found = judged([str(a) for a in argv], document)
+        assert not found, f"the checker judges the answer to {' '.join(map(str, argv[:2]))}: {found[:3]}"
+    return code, document, err

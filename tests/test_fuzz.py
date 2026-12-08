@@ -1,7 +1,7 @@
 """A seeded fuzz of hostile and merely odd input driven through add, approve and reject, and read back by get, list, gaps, export and
 authorities.
 
-For every seed, in a temporary folder: never a traceback, never an internal fault, never exit 1 for honest or merely odd input (a
+For every seed, in a temporary folder: never a traceback, never an internal fault, never exit 1 for honest or merely odd input except a write the checker refuses, with its reasons (a
 refusal that is the design's own, such as a reject with no reason or a decision on a replaced record, is not driven), and the same
 seed in another folder stores the same bytes and prints the same answers. GOALS_FUZZ=N sets how many seeds (default 120),
 GOALS_FUZZ_START=K the first.
@@ -11,6 +11,8 @@ import json
 import os
 import sys
 import unittest
+
+from goalslib import lint
 
 from .randomgoals import Generator
 from .support import KINDS, inproc, release, tmp
@@ -35,7 +37,7 @@ REFUSED = [0]
 
 class Run:
     def __init__(self, seed):
-        self.seed, self.answers = seed, []
+        self.seed, self.answers, self.data = seed, [], None
 
     def go(self, argv, ok=(0, 3)):
         code, document, err = inproc(argv)
@@ -45,6 +47,11 @@ class Run:
         if not document["ok"]:
             assert document["error"]["code"] != "internal", f"{said}: internal fault\n{err}"
         assert code in ok, f"{said}: exit {code} not in {ok}: {str(document)[:400]}"
+        if self.data is not None and os.path.isdir(self.data):
+            # after every command the folder lints without a hard problem (a refused write left nothing behind), and the
+            # answer was judged by the checker in inproc: the states and flags shown are the derived ones
+            hard, _ = lint.check_folder(str(self.data))
+            assert not hard, f"{said}: the folder has a hard problem: {hard[:3]}"
         self.answers.append((code, json.dumps(document, sort_keys=True)))
         return code, document
 
@@ -59,6 +66,7 @@ def drive(seed, root):
     (inputs / "b.md").write_bytes(gen.body())
     data = root / "data"
     data.mkdir()
+    run.data = data
     snap = None
     if rng.random() < 0.5:
         snap = inputs / "snapshot.json"
