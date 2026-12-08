@@ -233,15 +233,15 @@ Each is a place the design is silent or contradicts itself, and the reading take
 
 ## Phase: points settled while building
 
-Where contract 17 (revision 2) or `docs/phase-spec.md` was silent, awkward or in conflict with a rule that was already here. In the
+Where contract 17 (revision 2; revision 3 is "Following revision 3" below) or `docs/phase-spec.md` was silent, awkward or in conflict with a rule that was already here. In the
 order met. The points marked **designer** are for whoever owns the contract or Strat2Task.
 
 - **A period has no home in GOALS's schema.** `goals-line/1` has `name`, `objectives`, `end_state`, `replaces`; nothing holds a
   period, and the spec's "the period, in GOALS's record schema" has no record to be in. Settled: the optional key `period` of a
   line record (the owner's words), and `--period TEXT`, the period for a line that has none. A period that moves must have a cause
-  among the inputs (17.5): a line record that now says it is one (`record`); `--period` alone is not an input, so a period changed
-  only there is NOT applied: the goal keeps its earlier period and a gap for a person (`GAP-period-kept`) says to write it in the
-  record. A period cannot be taken from the owner's text either: a proposal's `becomes.kind` must be an item kind of the module,
+  among the inputs (17.5): a line record that now says it is one (`record`). (Revision 2 did not apply a period changed only by
+  `--period`, which cites no input, and said so in `GAP-period-kept`; revision 3 makes `--period` an argument that is the cause
+  `argument`: see "Following revision 3".) A period cannot be taken from the owner's text either: a proposal's `becomes.kind` must be an item kind of the module,
   and a period is no item. Only lines are made from text.
 - **A line names GOALS's own objectives, not the chain's.** `objectives` holds `OBJ-nnnn` (and `goals check` flags anything else);
   the chain's IDs are `O-nn` and `E-nn`. Settled: the optional key `takes_in` of a line record, the IDs of the objectives and
@@ -264,8 +264,8 @@ order met. The points marked **designer** are for whoever owns the contract or S
   asks a person; an accept retires it with the decision as the cause. The spec's "an upstream item retired retires the goal" is met
   by that decision, not automatically. A line record that no longer names the effect, or a replaced line, does retire a goal
   (cause `record`).
-- **A suggested record is not relied on.** Strat2Task's `Status` (confirmed or suggested) is only a `shown` row, not the item's state.
-  An effect that is `suggested` gives no goal and is a gap on the line; a `proposed` or `retired` chain item likewise.
+- **A record no person confirmed is not relied on.** (Revision 2 read Strat2Task's `Status` shown row; revision 3 reads its state.) An
+  effect that is `proposed` or `retired` gives no goal and is a gap on the line.
 - **Reading Strat2Task's real document (designer).** What was awkward: (1) what each item concerns and its parents are only in `detail`,
   a `key=value;key=value` text (`up=O-01;concerns=hunt:T1053.005,scheduled tasks`) that no contract names; `Concerns` split on a comma
   breaks for a plain word that holds one. (2) The `Status` is only a shown text. (3) An item has one `group`; a second parent is only in
@@ -289,18 +289,13 @@ order met. The points marked **designer** are for whoever owns the contract or S
 - **`read` rows for a lesson.** LEARN's document names who an item is for in `detail` (`addressed_to:goals ...`): LEARN's convention,
   not the contract's, and what is read. A lesson item's own ID is the `read` row's ID. A proposal that names no goal (or chain item of
   a goal) is a gap; a lead or look is one `read` row, `nothing-to-change`.
-- **Gaps printed twice (designer).** Revision 2 prints a gap for a person in section 2 and again in section 5. HUB's working tree already
-  asks (revision 3) that it be printed once: its checker finds a problem in every document this spine renders that has a gap for a
-  person. The vendored spine is revision 2 as asked, so the tests that hold this library against HUB run only where HUB follows revision 2
-  (`GOALS_HUB` names a checkout of the commit the spine was copied from); against that checkout the kit passes every rule and the
-  checker finds nothing.
-- **HUB's registry needs the kind `goal`.** The records `goals-line/1` and `goals-authority/1` and the kinds `line` (`LOE-[0-9]{4,}`)
-  and `authority` (`AUT-[0-9]{4,}`) are listed already. To add under `goals`: kind `goal`, shape `GOAL-LOE-[0-9]{4,}-[OE]-[0-9]{2,}`.
-  Until then the checker notes it and does not fail. `describe --json` `phase.id_shape` is the source.
+- **Gaps printed twice (designer).** Revision 2 printed a gap for a person in section 2 and again in section 5; revision 3 prints it once
+  (see "Following revision 3").
+- **HUB's registry lists the kind `goal`** (revision 3), with `line` and `authority`; `describe --json` `phase.id_shape` equals it.
 - **The MCP server's `clean` takes line feeds out of a text**, which would flatten the document; the `goals_phase` text is cleaned line
   by line. A phase document is an object: a record is written to a temporary file, read as a file would be, and the folder removed.
-- **An EVAL ledger and an outcome** edit no goal and are not shown beside one: the ledger is `unused` (not a fault), the row saying how
-  many of the goals' items or measures it names; an outcome is `unused` (it goes to EVAL).
+- **An EVAL ledger and an outcome** edit no goal. A recorded value or a ledger row for a goal's measure is shown beside the goal (see
+  "Following revision 3"); any other is `unused` (not a fault): an outcome goes to EVAL.
 - **Existing tests touched, each with a reason.** `test_export.py` (the export tests are removed with the command; one test says the
   command is gone); `test_rulings` k7, k9, r18, `test_danger`, `test_cli_read`, `test_intake`, `test_fuzz`, `support.py` (the export is no
   longer one of the commands they drive); `test_bounds` (its one export bound is removed with the command); `test_mcp` and
@@ -308,11 +303,63 @@ order met. The points marked **designer** are for whoever owns the contract or S
   not appear); `contract_shapes.json` (the retired export answer and the `goals-context/1` schema leave; nothing else is lost).
 - **Two screens.** A complete first cycle of two goals takes 48 lines of sections 1 to 5; ten goals on five lines with two authorities take
   73 (a table row wraps to two or three lines). A test holds that ten goals fit two screens.
-- **The examples** (`goalslib/data/phase-examples`, made by `tests/make_phase_examples.py`): cycle 1 (Strat2Task's own cycle-1 document,
-  two lines, two authorities, a period): 61 lines, 2 goals, 6 items, no gap. The degraded one (the chain and the owner's lines as plain
-  text, one proposal taken and one not): 69 lines, no goal, 3 gaps and a proposal waiting. Cycle 2 (its own document, Strat2Task's
-  cycle-2 document with a task retired, a LEARN-shaped document with one lesson for goals, one decision): 90 lines. Carried forward in
-  cycle 2: 5 of the 6 items keep their `sha256` and state (the sixth, a goal, is retired by the decision, the one change); the task
-  retired upstream changes no goal; one lesson waits as a proposal; 20 of the 36 non-blank lines of the first document's text appear
-  again, the rest being the new gap (the lines and authorities were not handed in again), the change, the proposal and the
-  first-document name.
+- **The examples** (`goalslib/data/phase-examples`, made by `tests/make_phase_examples.py`): see "Following revision 3" for the line counts
+  and what cycle 2 carries forward.
+
+## Phase: following revision 3
+
+The vendored spine (`goalslib/spine`), its registry file and `docs/contract-17.md` are HUB's at revision 3, byte for byte; the
+equality tests run again (HUB beside) and `describe --json` says `part17_revision: 3`. HUB's registry now lists the kind `goal`
+(`GOAL-LOE-[0-9]{4,}-[OE]-[0-9]{2,}`) with `line` and `authority`; a test holds `describe`'s id shapes to it. The suite is 529 tests,
+none skipped, HUB and Strat2Task beside.
+
+What changed:
+
+- **Reading Strat2Task.** Parents come from the item key `under` (every item above; the strategy is dropped, only `O-` and `E-` IDs are
+  kept) and what an item concerns from the key `concerns`; no `detail` string is read any more (`parse_detail` and every `up=`,
+  `concerns=` and `effect=` reading are gone). A record no person confirmed is in state `proposed`: no goal rests on it and the
+  assumption `ASM-upstream-proposed` names it (it replaces the `Status: suggested` reading). An item in state `retired` is the cause of a
+  goal's proposed retirement (`P-RET-<goal>`, cause `upstream-item`, which revision 3 accepts): the caution is kept, a person decides.
+  The Strat2Task fixtures are its regenerated examples, copied (a test holds them equal where Strat2Task is beside).
+- **A goal carries `concerns` and `under` as fields.** `concerns` is the sorted list of what its effect concerns (an entry that is not
+  a `<library>:<id>` or a plain word is left out and `ASM-concerns-dropped` says so, because the checker refuses it), `under` is its line,
+  `group` the same. `detail` is not used by any item; the goal's effect is read from its own ID. The `Concerns` shown label is gone.
+  A LEARN item is "for goals" by its `shown` label `For` (LEARN's own `detail` is no longer read).
+- **`--period` is an argument.** It is in `arguments` (`{"period": ...}`) where some item took its period from it, and is the cause
+  `{kind: "argument", name: "period"}` of a change it alone made; a period from a line record keeps the record as the cause; with no
+  `--period` and no line period an item keeps its period. The gap "a period changed only by --period has no cause" is gone.
+- **`beside`.** A `phase-outcome/1` that records a value (`values`) for the measure a goal carries is shown beside that goal as
+  `Recorded` (`<date>: <indicator> = <value>`); an EVAL ledger row whose `item` is that measure or the goal as `Scored`, with the row's
+  citable ID (`<row>#<key>` where keyed). The rows are carried by later cycles, never in `shown`, never in the hash, never a `changes`
+  row (a test hands each in and compares every goal's hash). A record that names no measure or goal here stays `unused`, not a fault.
+  The old note that an outcome or a ledger is "not shown beside a goal" is replaced by this.
+- **Two causes.** A change with two causes (an upstream statement changed and the period moved) has the first as `cause` and the other in
+  `also` (tested). Section 5 holds only gaps not for a person; the spine prints the rest once.
+- **Examples.** Regenerated by running the library (byte-compared). Cycle 1 (Strat2Task's cycle 1, two lines, two authorities, a period):
+  63 lines, 2 goals, 6 items, no gap, `arguments` `{period}`. The degraded one (the chain and the owner's text): 65 lines, no goal, 3
+  gaps, a proposal waiting. Cycle 2 (its own document, Strat2Task's cycle 2 with a task retired, a LEARN-shaped document, a decision, and
+  now an outcome and a ledger row beside the first goal): 95 lines. Carried forward in cycle 2: 5 of the 6 items keep their `sha256` and
+  state (the sixth, a goal, is retired by the decision, the one change); the task retired upstream and the two records beside change no
+  goal; one lesson waits as a proposal; 22 of the 38 non-blank lines of the first document's text appear again (the rest: the new gap, the
+  change, the proposal, the beside line and the first-document name). Every document passes HUB's independent checker alone and with its
+  inputs, with `--registry` the vendored file, and the whole kit including `beside-does-not-edit-an-item`.
+- **`docs/phase-document.md`** is the hand-off for PLANS.
+- **Existing tests touched, each with its reason** (none loosened; `goalslib/lint.py` is unchanged): the Strat2Task fixtures and the fuzz chain
+  are written in the new shape (`under`, `concerns`, state `proposed`); the tests that read `detail`, the `Concerns` label or `Status:
+  suggested` now read the fields and the state; the test that a period given only by `--period` is kept and said is replaced by the
+  argument tests; the test that a ledger never appears beside a goal is replaced by the beside tests; the registry tests say the kind
+  `goal` is listed; the kit test runs every rule of HUB's kit (it had a list of revision 2).
+
+What was still awkward in reading Strat2Task's document:
+
+- **`under` holds the strategy and, for an effect, only its objective.** A goal's "Rests on" is the effect and its objective, so the
+  strategy ID is filtered out by shape (`O-`/`E-`); an objective under a parent objective has the parent in `under`, which makes an
+  objective "covered" by a goal under its child. Nothing says which of `under` is the nearest except `group`, which is not read (it is
+  one of `under`).
+- **A subject word is one token with a hyphen.** Strat2Task's `scheduled tasks` is `scheduled-tasks`; the goal carries it as it was
+  handed in, so a plan folds the hyphen itself.
+- **Still no version of a record.** Items rest on the folder's hash, so nothing says which record version an effect came from; a changed
+  statement is found only because the goal made from it differs.
+- **An effect with a measure whose `kind` is null** (revision 3 allows it) is treated as having no measure of effectiveness: the goal
+  carries none and `GAP-no-measure` says so.
+- **A LEARN item has no key for who it is for** except the `shown` row `For`, a label for a reader, so that is what is read.

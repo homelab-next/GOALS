@@ -31,7 +31,7 @@ strat2task` is dropped in favour of `phase`. Its record commands stay.
 - Authorities stay in GOALS: who may decide what, by role. They are reference content, kept over time.
 - What Strat2Task's document holds (read it, do not guess): items of kind `strategy`, `objective`, `effect`, `task` with the
   record's own ID (`S-01`, `O-01`, `E-01`, `T-01`); effects grouped under their objective and tasks under their effect
-  (`group`, and `detail` carries every parent); a `measure` on each effect (a measure of effectiveness) and task (a measure of
+  (`group` the nearest parent, `under` every parent); a `measure` on each effect (a measure of effectiveness) and task (a measure of
   performance); what each concerns (`<library>:<id>` or a word); legend items to skip.
 - A goal says what is to be true by the end of a period. It rests on one or more objectives or effects of the chain, sits on
   a line of effort or operation, and carries the measure that would show it was reached: the measure of effectiveness of the

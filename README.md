@@ -80,13 +80,18 @@ almost nothing else, it changes almost nothing and says so.
 The inputs, in any order: Strat2Task's phase document (the chain); the owner's lines in GOALS's record schema (`goals-line/1`, a
 folder of them, with the optional keys `takes_in`, the IDs of the objectives or effects of the chain the line takes in, and
 `period`); `goals-authority/1` records; the owner's own text, whose lines become lines of effort only through a proposal a
-person took; its own earlier document; LEARN's document (what is addressed to `goals`); an EVAL ledger (read only, it edits no
-goal); decisions; catalogue snapshots. The document holds three kinds of item: `goal` (one for each effect a line takes in;
+person took; its own earlier document; LEARN's document (what is addressed to `goals`); decisions; catalogue snapshots; an
+outcome's recorded value for a goal's measure and an EVAL ledger row (each shown `beside` the goal that carries the measure: it
+edits no goal and changes no hash). The document holds three kinds of item: `goal` (one for each effect a line takes in;
 an objective a line names stands for its effects), `line` (with its goals directly under it) and `authority` (reference content,
 who may decide what, by role). A goal reads "By the end of <period>: <the effect's own statement>", carries the effect's own
-measure of effectiveness with its target, what the effect concerns (so PLANS can match it to library items), the period, what it
-rests on and who decides, or `no authority covers it`. Its ID is `GOAL-` and the IDs of its line and of its effect, so it is the
+measure of effectiveness with its target, the period, what it rests on and who decides, or `no authority covers it`; and as
+fields `concerns` (the sorted list of what the effect concerns, so PLANS can match it to library items), `under` and `group`
+(its line). It reads Strat2Task's keys `under`, `concerns` and `state` (an item `proposed` is not relied on and an assumption says
+so; one `retired` gives a proposed retirement for a person to decide), never its `detail`. `--period` is an argument: it is in the
+document's `arguments` and is the cause of a change only it made. Part 17 revision 3 (`describe` says so). Its ID is `GOAL-` and the IDs of its line and of its effect, so it is the
 same goal while both are. Nothing is invented: what the chain does not hold is a gap, never a goal; no target is ever made up.
+`docs/phase-document.md` is the hand-off for PLANS (every item kind, ID shape and key, with an excerpt of the data),
 `docs/phase-spec.md` is the specification, `docs/notes.md` ("Phase: points settled while building") says what the contract left
 open, and `goalslib/data/phase-examples` holds the examples, made by running the library (`tests/make_phase_examples.py`).
 
