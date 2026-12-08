@@ -10,13 +10,14 @@ The items:
     line       a line of effort or operation, from a `goals-line/1` record (or a line a person took from the owner's text). Its
                goals are grouped under it, in order.
     goal       what is to be true by the end of the period. One for each effect a line takes in (a line that names an
-               objective takes in its effects). It rests on the effect and its objective(s), sits on the line, carries the
-               effect's own measure with its own target, carries what the effect concerns, and says who decides.
+               objective takes in its effects). It rests on the effect and its objective(s), sits `under` its line, carries the
+               effect's own measure with its own target, carries what the effect `concerns` (a key, for PLANS to match against
+               the libraries' items), and says who decides.
     authority  who may decide what, by role: reference content, from `goals-authority/1` records.
 
 Nothing is invented: a goal's words are "By the end of <period>: " and the effect's own statement; its measure is the effect's;
 what it concerns is the effect's. What the chain does not hold is a gap, never a goal. What was handed in about the work done
-(an outcome, an EVAL ledger) edits no goal. What is a judgement (a lesson that suggests a change, a chain item retired upstream)
+(an outcome's recorded value, an EVAL ledger row) is shown `beside` the goal that carries the measure: it edits no goal. What is a judgement (a lesson that suggests a change, a chain item retired upstream)
 is a `proposed` row that waits for a person.
 
 What the contract and the phase spec left open is settled in docs/notes.md ("Phase: points settled while building").
@@ -26,7 +27,7 @@ import re
 
 from . import __version__, text as screen
 from .spine import REGISTRY, inputs, phasedoc, records
-from .spine.text import one_line, norm
+from .spine.text import one_line, norm, TOKEN as PLAIN
 
 TOKEN = "goals"
 UPSTREAM, LEARN, EVAL = "s2t", "learn", "eval"
@@ -36,6 +37,7 @@ LEDGER_SCHEMA = "eval-ledger/1"
 LINE_ID = re.compile(r"LOE-[0-9]{4,}")
 AUTHORITY_ID = re.compile(r"AUT-[0-9]{4,}")
 CHAIN_ID = re.compile(r"[OE]-[0-9]{2,}")
+GOAL_ID = re.compile(r"GOAL-(LOE-[0-9]{4,})-([OE]-[0-9]{2,})")
 DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 TEXT = 400
 PLAIN_CAP = 380
@@ -97,32 +99,25 @@ class Ctx:
 
 # ---------------------------------------------------------------- reading what was handed in
 
+def concern_ok(entry):
+    """What a `concerns` entry may be (17.3): a `<library>:<id>` reference or a plain word, one token."""
+    return PLAIN.fullmatch(entry) is not None and (":" not in entry or re.fullmatch(r"[a-z][a-z0-9]{1,15}:.+", entry) is not None)
+
+
 class Effect:
-    """A goal-able item of the chain: an objective or an effect, as the Strat2Task document holds it."""
+    """A goal-able item of the chain: an objective or an effect, as the Strat2Task document holds it. Its parents are its `under`,
+    what it concerns is its `concerns` (both keys of the item), and a `proposed` or `retired` state is what it is."""
 
     def __init__(self, item, doc, ctx):
         self.id, self.kind, self.state = item["id"], item["kind"], item.get("state")
         self.statement = ctx.text(item.get("text"), doc.name)
-        detail = parse_detail(item.get("detail"))
-        self.parents = [p for p in detail.get("up", "").split(",") if CHAIN_ID.fullmatch(p)]
-        group = item.get("group")
-        if isinstance(group, str) and CHAIN_ID.fullmatch(group) and group not in self.parents:
-            self.parents.insert(0, group)
-        self.concerns = [c for c in (ctx.text(c, doc.name, 100) for c in detail.get("concerns", "").split(",")) if c]
+        under = item.get("under") if isinstance(item.get("under"), list) else []
+        self.parents = sorted({p for p in under if isinstance(p, str) and CHAIN_ID.fullmatch(p)})
+        said = [ctx.text(c, doc.name, 100) for c in item.get("concerns") if isinstance(c, str)] if isinstance(item.get("concerns"), list) else []
+        self.concerns = sorted({c for c in said if concern_ok(c)})
+        self.bad_concerns = len({c for c in said if c and not concern_ok(c)})
         measure = item.get("measure")
         self.measure = measure if isinstance(measure, dict) and measure.get("kind") == "moe" else None
-        shown = {r.get("label"): r.get("text") for r in item.get("shown", []) if isinstance(r, dict)}
-        self.suggested = shown.get("Status") == "suggested"
-
-
-def parse_detail(detail):
-    """`key=value;key=value` (Strat2Task's own convention in `detail`): {key: value}."""
-    out = {}
-    for part in (detail or "").split(";") if isinstance(detail, str) else []:
-        key, sep, value = part.partition("=")
-        if sep and key and key not in out:
-            out[key] = value
-    return out
 
 
 class Chain:
@@ -135,9 +130,9 @@ class Chain:
                     and isinstance(item.get("text"), str) and CHAIN_ID.fullmatch(item["id"]):
                 self.items[item["id"]] = Effect(item, inp, ctx)
 
-    def effects_of(self, ident):
-        """The current effects an objective has, by ID."""
-        return sorted(e.id for e in self.items.values() if e.kind == "effect" and ident in e.parents and e.state == "current")
+    def proposed(self):
+        """The IDs of the objectives and effects no person has confirmed: nothing rests on them."""
+        return sorted(i for i, e in self.items.items() if e.state == "proposed")
 
     def covered(self, goals_on):
         """The objectives that sit under at least one of the effects or objectives `goals_on` names."""
@@ -217,7 +212,7 @@ class Held:
         self.lines, self.authorities = {}, {}
         self.line_proposals = []
         self.decisions, self.lessons, self.issues = [], [], []
-        self.ledger = None
+        self.outcomes, self.ledgers = [], []
         self.snaps = {}
         self._own()
         self._chain()
@@ -343,7 +338,7 @@ class Held:
             if found:
                 self.ctx.skip(inp, "the outcome is not whole: " + found[0], True)
             else:
-                self.ctx.skip(inp, "an outcome goes to EVAL: it edits no goal", False)
+                self.outcomes.append((inp, rec))
         for inp, rec in self.loaded.records(records.ISSUE):
             if inp.sha256 in seen:
                 continue
@@ -359,15 +354,15 @@ class Held:
         found = [i for i in self.loaded._all() if i.kind == "document" and library_of(i.value.get("library")) == LEARN]
         for inp in sorted(found, key=lambda i: (i.value.get("made_at") or "", i.sha256)):
             for item in inp.value.get("items", []):
-                if not (isinstance(item, dict) and isinstance(item.get("id"), str) and isinstance(item.get("detail"), str)):
+                if not (isinstance(item, dict) and isinstance(item.get("id"), str)):
                     continue
-                if item["detail"].startswith("addressed_to:goals") and item.get("state") != "retired":
+                if shown_of(item).get("For") == TOKEN and item.get("state") != "retired":
                     self.lessons.append((inp, item))
 
     # -- an EVAL ledger and other records: read, and they edit nothing
     def _other(self):
         for inp, rec in self.loaded.records(LEDGER_SCHEMA):
-            self.ledger = (inp, rec)
+            self.ledgers.append((inp, rec))
         for schema, why in (("goals-document/1", "a guidance record: the chain already holds what it took from it"),
                             ("goals-objective/1", "a guidance record: the chain already holds what it took from it"),
                             ("goals-decision/1", "a stored decision of GOALS's records: nothing here reads it"),
@@ -408,16 +403,18 @@ def rests_rows(pairs):
 
 
 def shown_of(item):
-    return {r["label"]: r["text"] for r in item.get("shown", [])}
+    return {r["label"]: r["text"] for r in item.get("shown", []) if isinstance(r, dict) and isinstance(r.get("label"), str)}
 
 
-def detail_of(item):
-    return parse_detail(item.get("detail"))
+def effect_of(goal):
+    """The ID of the effect a goal rests on: it is in the goal's own ID."""
+    found = GOAL_ID.fullmatch(goal["id"]) if isinstance(goal, dict) else None
+    return found.group(2) if found else None
 
 
-def make_item(ident, kind, text, rests, state="current", group=None, detail=None, shown=(), measure=None, carried=True):
-    item = phasedoc.new_item(ident, kind, text, state=state, rests_on=rests_rows(rests), detail=detail, group=group, carried=carried,
-                             shown=[{"label": l, "text": t} for l, t in shown if t], measure=measure)
+def make_item(ident, kind, text, rests, state="current", group=None, shown=(), measure=None, concerns=None, under=None, carried=True):
+    item = phasedoc.new_item(ident, kind, text, state=state, rests_on=rests_rows(rests), group=group, carried=carried,
+                             shown=[{"label": l, "text": t} for l, t in shown if t], measure=measure, concerns=concerns, under=under)
     item["sha256"] = phasedoc.item_sha256(item)
     return item
 
@@ -438,8 +435,7 @@ def effective_period(held, own=None):
 
 
 def line_item(line, period, rests):
-    detail = "takes_in=" + ",".join(line.takes_in) if line.takes_in else None
-    return make_item(line.id, LINE, line.text, rests, detail=detail, shown=[("Period", period or NO_PERIOD)])
+    return make_item(line.id, LINE, line.text, rests, shown=[("Period", period or NO_PERIOD)])
 
 
 def decides_of(held, goal, line, effect, parents):
@@ -460,10 +456,10 @@ def goal_item(gid, line_id, effect, period, decides, rests, state="current"):
     if cut:
         text = text[:TEXT - 3] + "..."
     shown = [("Period", period or NO_PERIOD), ("Rests on", ", ".join([effect.id, *[p for p in effect.parents]])),
-             ("Concerns", ", ".join(effect.concerns)), ("Decides", decides),
+             ("Decides", decides),
              ("Success", success_text(effect.measure) if effect.measure else "")]
-    detail = f"line={line_id};effect={effect.id}" + (";concerns=" + ",".join(effect.concerns) if effect.concerns else "")
-    return make_item(gid, GOAL, text, rests, state=state, group=line_id, detail=detail, shown=shown, measure=effect.measure)
+    return make_item(gid, GOAL, text, rests, state=state, group=line_id, shown=shown, measure=effect.measure,
+                     concerns=sorted(effect.concerns), under=[line_id])
 
 
 
@@ -487,11 +483,13 @@ class Run:
         self.final = {i: dict(item) for i, item in self.old_items.items()}
         self.handed = loaded.hashes()
         self.cause = {}
+        self.also = {}                   # item ID -> the further causes of a change that has more than one
         self.proposed = {r["id"]: dict(r) for r in (self.old or {}).get("proposed", [])}
         self.rejected = set()
         self.first = self.old is None
         self.stuck = {}                  # item ID -> the first of its changes nothing handed in could explain
         self.arg_period = self.ctx.text(period, "the period given", 200) if period else None
+        self.arg_used = False            # whether the period given (an argument) decided what an item says
         self.chain = self.held.chain
         self.made = set()                # the goals wanted now
         self.line_gaps = {}              # line ID -> what its takes_in names that the chain cannot give a goal for
@@ -509,11 +507,15 @@ class Run:
         if not self.first and cause is not None:
             self.cause.setdefault(item, cause)
 
-    # -- the period of a line: its own record, else the one given with --period (nothing handed in holds that one, so it cites no cause)
-    def period_for(self, line=None):
+    # -- the period of a line: its own record (that record is the cause of a change), else the one given with --period (an argument:
+    # it is in `arguments` and is the cause of a change), else the one the item had (nothing handed in says otherwise)
+    def period_for(self, line=None, ident=None):
         if line is not None and line.period:
             return line.period, self.rec_cause(line.input, line.id)
-        return self.arg_period, None
+        if self.arg_period:
+            self.arg_used = True
+            return self.arg_period, {"kind": "argument", "name": "period"}
+        return old_choice(self.final.get(ident), "Period"), None
 
     # -- an item as wanted now against the one it was
     def settle(self, ident, make, added, up, steps):
@@ -537,13 +539,18 @@ class Run:
             stages.append(make(**{k: v for k, _, v in steps[n + 1:]}))
         seen = [(stages[0]["sha256"] != was["sha256"], "up", up)] + [
             (stages[n + 1]["sha256"] != stages[n]["sha256"], steps[n][0], steps[n][1]) for n in range(len(steps))]
-        chosen = next(((name, cause) for changed, name, cause in seen if changed and cause is not None), None)
-        if chosen is None:
+        causes = []
+        for changed, _, cause in seen:
+            if changed and cause is not None and cause not in causes:
+                causes.append(cause)
+        if not causes:
             self.stuck.setdefault(ident, next((name for changed, name, _ in seen if changed), "up"))
             self.final[ident] = {**was, "rests_on": now["rests_on"]}
             return self.final[ident]
         self.final[ident] = now
-        self.cause.setdefault(ident, chosen[1])
+        self.cause.setdefault(ident, causes[0])
+        if causes[1:]:
+            self.also.setdefault(ident, causes[1:])
         return now
 
     def retire(self, ident, cause):
@@ -567,13 +574,58 @@ class Run:
         self.lessons()
         self.decide()
         self.proposed = {k: r for k, r in self.proposed.items() if self.alive(r)}
+        self.place_beside()
+
+    # -- what was handed in about a measure a goal carries: beside the goal, outside its hash, never a change
+    def place_beside(self):
+        goals = [i for i in self.final.values() if i["kind"] == GOAL and i["state"] != "retired" and i.get("measure")]
+        wanted = {}
+        for g in goals:
+            for name in (g["measure"]["id"], g["id"]):
+                wanted.setdefault(name, []).append(g)
+        new = {}
+
+        def put(goal, label, text, inp, record_id):
+            row = {"label": label, "text": clip(text, 400) or "-", "input": inp.sha256}
+            if record_id:
+                row["id"] = record_id
+            if row not in new.setdefault(goal["id"], []):
+                new[goal["id"]].append(row)
+
+        for inp, rec in self.held.outcomes:
+            placed = False
+            for value in rec.get("values", []):
+                for g in wanted.get(value["measure"], []):
+                    unit = f" {value['unit']}" if value.get("unit") else ""
+                    said = str(value["value"]).lower() if isinstance(value["value"], bool) else value["value"]
+                    put(g, "Recorded", f"{rec['made_at'][:10]}: {g['measure']['indicator']} = {said}{unit}", inp,
+                        rec["id"] if isinstance(rec.get("id"), str) else None)
+                    placed = True
+            if not placed:
+                self.ctx.skip(inp, "an outcome goes to EVAL: it edits no goal", False)
+        for inp, rec in self.held.ledgers:
+            placed = False
+            for row in rec.get("row", []) if isinstance(rec.get("row"), list) else []:
+                if isinstance(row, dict) and isinstance(row.get("score"), str) and isinstance(row.get("row"), str):
+                    key = row.get("key")
+                    for g in wanted.get(row.get("item"), []):
+                        put(g, "Scored", row["score"], inp, f"{row['row']}#{key}" if isinstance(key, str) and key else row["row"])
+                        placed = True
+            if not placed:
+                self.ctx.skip(inp, "an EVAL ledger with no row for a measure or a goal here: it edits no goal", False)
+        for ident, item in list(self.final.items()):
+            rows = [dict(r) for r in item.get("beside", [])]
+            rows += [r for r in new.get(ident, []) if r not in rows]
+            rows.sort(key=lambda r: (r["label"], r["text"], r["input"], r.get("id", "")))
+            item = {k: v for k, v in item.items() if k != "beside"}
+            self.final[ident] = {**item, "beside": rows} if rows else item
 
     def alive(self, row):
         now = self.final.get(row["item"] if row["item"] is not None else row["id"])
         return now is not None and (now["state"] == "proposed" if row["item"] is None else now["state"] != "retired")
 
     def line_of_record(self, line):
-        period, pcause = self.period_for(line)
+        period, pcause = self.period_for(line, line.id)
         rows = [(line.input.sha256, line.id)]
 
         def make(period=period):
@@ -607,14 +659,11 @@ class Run:
         if chain is None:
             return
         effects, trouble = self.named_effects(line, chain)
-        period, pcause = self.period_for(line)
         for e in effects:
             if e.state != "current":
                 continue
-            if e.suggested:
-                trouble.append(f"{e.id}, whose record is only suggested")
-                continue
             gid = goal_id(line.id, e.id)
+            period, pcause = self.period_for(line, gid)
             was = self.final.get(gid)
             if was is not None and was["state"] == "retired":
                 self.ctx.gap("GAP-retired-named", f"A line names an effect of a goal that is retired: {gid}. A retired goal never returns.",
@@ -657,7 +706,7 @@ class Run:
                 continue
             self.rested.add(match.id)
             taken = records.taken(rec)
-            period, pcause = self.period_for(None)
+            period, pcause = self.period_for(None, ident)
             state = "current" if taken else (before["state"] if before else "proposed")
             said = self.ctx.text(rec["becomes"]["text"], inp.name)
             item = make_item(ident, LINE, said, merged([rest], before, self.handed), state=state, shown=[("Period", period or NO_PERIOD)])
@@ -676,7 +725,7 @@ class Run:
                 same_text = before["text"] == item["text"]
                 cause = prop if not same_text or before["state"] == "proposed" else pcause
                 if cause is None:
-                    self.stuck.setdefault(ident, "period")
+                    self.stuck.setdefault(ident, "up")
                     self.final[ident] = {**before, "rests_on": item["rests_on"]}
                 else:
                     self.final[ident] = item
@@ -693,8 +742,8 @@ class Run:
         for gid, was in sorted(self.old_items.items()):
             if was["kind"] != GOAL or was["state"] != "current" or gid in self.made:
                 continue
-            fields = detail_of(was)
-            lid, eid = fields.get("line"), fields.get("effect")
+            found = GOAL_ID.fullmatch(gid)
+            lid, eid = (found.group(1), found.group(2)) if found else (None, None)
             cause = None
             if lid in held.replaced:
                 new = held.replaced[lid]
@@ -715,7 +764,7 @@ class Run:
             if effect.state == "retired":
                 self.ask_retire(gid, eid)
                 continue
-            if effect.state != "current" or effect.suggested:
+            if effect.state != "current":
                 self.line_gaps.setdefault(f"goal {gid}", [f"{eid}, which is not settled in the chain"])
                 continue
             if line is None:                                   # the line record was not handed in again: the goal is as it was
@@ -782,7 +831,7 @@ class Run:
             text = item.get("text") if isinstance(item.get("text"), str) else ""
             named = {g for g in re.findall(r"GOAL-LOE-[0-9]{4,}-[OE]-[0-9]{2,}", text) if g in goals}
             for cid in re.findall(r"[OE]-[0-9]{2,}", text):
-                named |= {g for g, i in goals.items() if detail_of(i).get("effect") == cid}
+                named |= {g for g, i in goals.items() if effect_of(i) == cid}
             if not named:
                 self.ctx.gap(f"GAP-lesson-{item['id']}"[:99], f"A proposal of LEARN for goals, {item['id']}, names no goal or chain item.",
                              "name the goal in the lesson, or a person reads it and decides", "person")
@@ -861,8 +910,7 @@ def gaps_of(run):
                 "hand in goals-line/1 records that name what each line takes in (takes_in), or take a proposal for each line of your text",
                 "person")
     if chain is not None:
-        under = {detail_of(i).get("effect") for i in goals}
-        covered = chain.covered(under)
+        covered = chain.covered({effect_of(i) for i in goals})
         for ident, e in sorted(chain.items.items()):
             if e.kind == "objective" and e.state == "current" and ident not in covered:
                 ctx.gap(f"GAP-under-no-goal-{ident}", f"objective {ident} of the chain is under no goal.",
@@ -898,7 +946,7 @@ def gaps_of(run):
     if held.snaps:
         bad = []
         for g in goals:
-            for entry in detail_of(g).get("concerns", "").split(","):
+            for entry in g.get("concerns", []):
                 lib, sep, ident = entry.partition(":")
                 snap = held.snaps.get(lib.casefold()) if sep else None
                 if snap is not None and ident not in snap:
@@ -907,11 +955,7 @@ def gaps_of(run):
             ctx.gap("GAP-concerns", f"{plural(len(bad), 'entry')} of what goals concern is in no handed-in catalogue: {some(bad)}.",
                     "correct the entry in Strat2Task, or hand in the current catalogue", "person")
     if run.stuck:
-        period = sorted(i for i, why in run.stuck.items() if why == "period")
-        rest = sorted(i for i, why in run.stuck.items() if why != "period")
-        if period:
-            ctx.gap("GAP-period-kept", f"The period given differs from the one of {some(period)}, and nothing handed in holds it, so it was not changed.",
-                    "write the period in the goals-line/1 record of each line, or take it from your text with a proposal", "person")
+        rest = sorted(run.stuck)
         if rest:
             ctx.gap("GAP-kept", f"{plural(len(rest), 'item')} could not be changed here, as nothing handed in holds a record to cite: {some(rest)}.",
                     "hand in the record that says what changed", "hub")
@@ -939,6 +983,15 @@ def assumptions_of(run):
     lines = [i for i in final.values() if i["kind"] == LINE and i["state"] != "retired"]
     if lines and not any(old_choice(i, "Period") for i in lines):
         ctx.assume("ASM-period", "no period was given: the goals are stated for the period, undated.", "the period the goals are for")
+    bad = sum(e.bad_concerns for e in held.chain.items.values()) if held.chain is not None else 0
+    if bad:
+        ctx.assume("ASM-concerns-dropped", f"{plural(bad, 'entry', 'entries')} of what the chain items concern ha{'s' if bad == 1 else 've'} neither the "
+                   "shape <library>:<id> nor a plain word and was left out of the goals.", "what those items concern")
+    waiting = held.chain.proposed() if held.chain is not None else []
+    if waiting:
+        ctx.assume("ASM-upstream-proposed", f"{plural(len(waiting), 'item')} of the Strat2Task document {'is' if len(waiting) == 1 else 'are'} proposed, "
+                   f"which no person has confirmed, so no goal rests on {'it' if len(waiting) == 1 else 'them'}: {some(waiting)}.",
+                   "a person's confirmation of each item in Strat2Task")
     if goals:
         ctx.assume("ASM-goal-words", "A goal is the effect's own statement set under the period, with the effect's own measure and target: "
                    "nothing is added.", "what each goal is to reach, and how it would be shown")
@@ -956,15 +1009,6 @@ def build(loaded, case, made_at, period=None):
     run.run()
     ctx, held, final = run.ctx, run.held, run.final
     old = run.old
-    if held.ledger is not None:
-        inp, rec = held.ledger
-        names = set()
-        for row in rec.get("row", []) if isinstance(rec.get("row"), list) else []:
-            if isinstance(row, dict) and isinstance(row.get("item"), str):
-                names.add(row["item"])
-        measures = {i["id"] for i in final.values() if i["kind"] == GOAL} | {i["measure"]["id"] for i in final.values() if i.get("measure")}
-        ctx.skip(inp, f"an EVAL ledger: read only to know which measures have values ({len(names & measures)} of the goals' items or "
-                      "measures are named in it); it edits no goal", False)
     gaps_of(run)
     assumptions_of(run)
     for name in sorted(ctx.cuts):
@@ -982,11 +1026,12 @@ def build(loaded, case, made_at, period=None):
         "suggested_timing": [{"text": "Run this again when the next Strat2Task document or the lines of the next period are handed in.",
                               "label": "suggestion"}],
     }
+    if run.arg_used:
+        data["arguments"] = {"period": run.arg_period}
     if old is not None:
         rows = []
         for row in phasedoc.diff(old, {"items": items}):
-            cause = run.cause.get(row["item"])
-            rows.append({**row, "cause": cause} if cause else None)
+            rows.append(change_row(run, row))
         data["changes"] = [r for r in rows if r]
         missing = [r for r, c in zip(phasedoc.diff(old, {"items": items}), rows) if c is None]
         if missing:                                   # a difference nothing handed in explains: keep the item as it was
@@ -1001,18 +1046,22 @@ def build(loaded, case, made_at, period=None):
     return data
 
 
+def change_row(run, row):
+    """A change with its cause (and the further causes, where it had more than one), or None where nothing handed in explains it."""
+    cause = run.cause.get(row["item"])
+    if not cause:
+        return None
+    also = run.also.get(row["item"])
+    return {**row, "cause": cause, **({"also": also} if also else {})}
+
+
 def build_again(data, run, missing):
     """The items that nothing explained were put back as they were: said, and the changes made again."""
     ids = [r["item"] for r in missing]
     run.ctx.gap("GAP-kept-unexplained", f"{plural(len(ids), 'item')} differ from the earlier document in a way nothing handed in explains, so "
                 f"{'it was' if len(ids) == 1 else 'they were'} kept as it was: {some(ids)}.", "hand in the record that says what changed", "hub")
     old = run.old
-    rows = []
-    for row in phasedoc.diff(old, {"items": data["items"]}):
-        cause = run.cause.get(row["item"])
-        if cause:
-            rows.append({**row, "cause": cause})
-    data["changes"] = rows
+    data["changes"] = [r for r in (change_row(run, row) for row in phasedoc.diff(old, {"items": data["items"]})) if r]
     data["gaps"] = sorted(run.ctx.gaps.values(), key=lambda g: g["id"])
     data["headline"] = headline(data)
     return data
