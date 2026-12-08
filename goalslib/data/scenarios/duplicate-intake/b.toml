@@ -1,0 +1,9 @@
+schema = "goals-objective/1"
+statement = "Detect an intrusion within a day"
+level = "strategic"
+parent_document = "DOC-0001"
+
+[[measures]]
+name = "time"
+target = "8 hours"
+observed = "ledger"

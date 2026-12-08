@@ -1,0 +1,15 @@
+{
+ "content_hash": "b25815adb3a694ca8db457b091e515c7bbda3e784b883599abdbde4b1c3b1849",
+ "created": "2026-01-20",
+ "defaults": [],
+ "end_state": "Every managed system is known and has a named owner.",
+ "gap_notes": [],
+ "id": "LOE-0002",
+ "name": "Know the estate",
+ "objectives": [
+  "OBJ-0002",
+  "OBJ-0009"
+ ],
+ "replaces": null,
+ "schema": "goals-line/1"
+}

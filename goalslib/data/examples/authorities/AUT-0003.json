@@ -1,0 +1,32 @@
+{
+ "catalogue": {
+  "content_sha256": "89b0255008738c303cdae7a717a587abecaa04c9f35bd51e54cfe1549177f166",
+  "library": "hunt",
+  "version": "0.1.0"
+ },
+ "content_hash": "fe6a372064224779afde504ad0065858aa3bc828286e0e08df0d79a3278079af",
+ "created": "2026-01-25",
+ "decisions": [
+  {
+   "gate": "approve",
+   "library": "hunt",
+   "scope": "plans for hunt:T1543.003"
+  }
+ ],
+ "defaults": [
+  "delegable: false (default)"
+ ],
+ "delegable": false,
+ "gap_notes": [
+  "authority names no issuing document"
+ ],
+ "id": "AUT-0003",
+ "issued_by": null,
+ "item_sha256": "c2d2afd08f679dd5c2bfd0fb2807cefa15c72bbeb91b5e07f8a8994f13fa2758",
+ "references_checked": true,
+ "replaces": null,
+ "role": "Detection Lead",
+ "schema": "goals-authority/1",
+ "valid_from": "2027-01-01",
+ "valid_until": null
+}

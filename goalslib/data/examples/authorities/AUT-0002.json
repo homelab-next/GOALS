@@ -1,0 +1,24 @@
+{
+ "catalogue": null,
+ "content_hash": "352c640bcead4d484d9bdfd089691ee4e2d74db1ee2c25d9535f2ba510020657",
+ "created": "2026-01-25",
+ "decisions": [
+  {
+   "gate": "two-person",
+   "library": "harden",
+   "scope": "baseline changes"
+  }
+ ],
+ "defaults": [],
+ "delegable": true,
+ "gap_notes": [],
+ "id": "AUT-0002",
+ "issued_by": "DOC-0001",
+ "item_sha256": null,
+ "references_checked": false,
+ "replaces": null,
+ "role": "Chief Information Security Officer",
+ "schema": "goals-authority/1",
+ "valid_from": "2026-01-05",
+ "valid_until": "2026-02-28"
+}

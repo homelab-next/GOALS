@@ -1,0 +1,8 @@
+schema = "goals-authority/1"
+role = "Detection Lead"
+issued_by = "DOC-0002"
+
+[[decisions]]
+library = "hunt"
+gate = "approve"
+scope = "plans for hunt:T9999"

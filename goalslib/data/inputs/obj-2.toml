@@ -1,0 +1,8 @@
+schema = "goals-objective/1"
+statement = "Keep an inventory of every managed system"
+level = "strategic"
+
+[[measures]]
+name = "Systems missing from the inventory"
+target = "none"
+observed = "by comparing the inventory with the network scan"

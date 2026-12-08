@@ -1,0 +1,16 @@
+{
+ "body_file": null,
+ "body_sha256": null,
+ "content_hash": "f676ea300bdb76997bb7d2f1fa94f4dda3e89355d3a27fa3a1b3e7b19ba8c4ca",
+ "created": "2026-01-10",
+ "defaults": [],
+ "gap_notes": [],
+ "id": "DOC-0005",
+ "issued": "2026-02-15",
+ "issuer": "Records Manager",
+ "level": "operational",
+ "replaces": "DOC-0004",
+ "review_date": "2027-02-15",
+ "schema": "goals-document/1",
+ "title": "Records Handling Guidance 2026"
+}

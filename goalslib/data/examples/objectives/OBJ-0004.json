@@ -1,0 +1,20 @@
+{
+ "content_hash": "539b1b1ea03512e28aed6a143271d9f5c0c84b2968ea3e073a7b67ae8cf0f11a",
+ "created": "2026-01-15",
+ "defaults": [],
+ "gap_notes": [],
+ "id": "OBJ-0004",
+ "level": "operational",
+ "measures": [
+  {
+   "name": "Detections untested for a year",
+   "observed": "from the detection register",
+   "target": "none"
+  }
+ ],
+ "parent_document": "DOC-0002",
+ "parent_objective": "OBJ-0001",
+ "replaces": null,
+ "schema": "goals-objective/1",
+ "statement": "Retire every detection that has not fired or been tested in a year"
+}

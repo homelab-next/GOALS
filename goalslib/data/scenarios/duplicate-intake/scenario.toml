@@ -1,0 +1,13 @@
+title = "The same content twice is stored once and the second says which it matches"
+
+[[step]]
+run = ["add", "document", "@doc.toml", "--date", "2026-01-10"]
+exit = 0
+
+[[step]]
+run = ["add", "objective", "@a.toml", "@b.toml", "--date", "2026-01-11"]
+exit = 0
+says = ["duplicate: content hash matches OBJ-0001, not stored"]
+
+[expect.states]
+OBJ-0001 = "draft"

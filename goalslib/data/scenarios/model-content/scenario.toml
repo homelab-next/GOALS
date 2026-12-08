@@ -1,0 +1,13 @@
+title = "Content a model drafted is never approved without a person"
+
+[[step]]
+run = ["add", "document", "@doc.toml", "--date", "2026-01-10"]
+exit = 0
+
+[[step]]
+run = ["get", "DOC-0001"]
+exit = 0
+says = ["status: drafted; state: draft"]
+
+[expect.states]
+DOC-0001 = "draft"

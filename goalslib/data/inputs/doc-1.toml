@@ -1,0 +1,7 @@
+schema = "goals-document/1"
+level = "strategic"
+title = "Enterprise Security Strategy"
+issuer = "Chief Information Security Officer"
+issued = "2026-01-05"
+review_date = "2027-01-05"
+body_file = "doc-1-body.md"

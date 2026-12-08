@@ -1,0 +1,22 @@
+title = "A review date before as-of is a flag beside the state"
+
+[[step]]
+run = ["add", "document", "@doc.toml", "--date", "2026-01-10"]
+exit = 0
+
+[[step]]
+run = ["get", "DOC-0001", "--as-of", "2026-06-01"]
+exit = 0
+says = ["record DOC-0001 is review-due (review_date 2026-03-01 before as-of 2026-06-01)", "review-due"]
+
+[[step]]
+run = ["get", "DOC-0001"]
+exit = 0
+says = ["review-due, lapsed and not-yet-valid were not checked"]
+
+[expect]
+as_of = "2026-06-01"
+gaps = ["record DOC-0001 is review-due (review_date 2026-03-01 before as-of 2026-06-01)"]
+
+[expect.states]
+DOC-0001 = "draft"

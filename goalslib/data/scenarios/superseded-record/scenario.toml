@@ -1,0 +1,25 @@
+title = "Another record replaces it: the old one is superseded and a decision on it is refused"
+
+[[step]]
+run = ["add", "document", "@old.toml", "--date", "2026-01-10"]
+exit = 0
+
+[[step]]
+run = ["approve", "DOC-0001", "--by", "Reviewer One", "--date", "2026-01-11"]
+exit = 0
+
+[[step]]
+run = ["add", "document", "@new.toml", "--date", "2026-02-10"]
+exit = 0
+
+[[step]]
+run = ["approve", "DOC-0001", "--by", "Reviewer Two", "--date", "2026-02-11"]
+exit = 1
+says = ["is replaced by DOC-0002"]
+
+[expect.states]
+DOC-0001 = "superseded"
+DOC-0002 = "draft"
+
+[expect.standing]
+DEC-0001 = "superseded"

@@ -1,0 +1,5 @@
+schema = "goals-objective/1"
+statement = "Every detection is tested once a year"
+level = "operational"
+parent_document = "DOC-0002"
+parent_objective = "OBJ-0001"

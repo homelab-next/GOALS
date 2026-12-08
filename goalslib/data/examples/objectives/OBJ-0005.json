@@ -1,0 +1,20 @@
+{
+ "content_hash": "1783edbb4bb678d42097db3f4919c9195dd5b829563217240db4870a167fc557",
+ "created": "2026-01-15",
+ "defaults": [],
+ "gap_notes": [],
+ "id": "OBJ-0005",
+ "level": "operational",
+ "measures": [
+  {
+   "name": "Detections with no owner",
+   "observed": "from the detection register",
+   "target": "none"
+  }
+ ],
+ "parent_document": "DOC-0002",
+ "parent_objective": "OBJ-0001",
+ "replaces": "OBJ-0003",
+ "schema": "goals-objective/1",
+ "statement": "Every detection has a named owner and a test date"
+}

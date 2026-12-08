@@ -1,0 +1,16 @@
+schema = "goals-authority/1"
+role = "Security Programme Director"
+issued_by = "DOC-0001"
+valid_from = "2026-01-05"
+valid_until = "2027-12-31"
+delegable = false
+
+[[decisions]]
+library = "clear"
+gate = "approve"
+scope = "scenario approval"
+
+[[decisions]]
+library = "goals"
+gate = "approve"
+scope = "documents, objectives, lines and authorities"

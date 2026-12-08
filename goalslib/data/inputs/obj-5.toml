@@ -1,0 +1,11 @@
+schema = "goals-objective/1"
+statement = "Every detection has a named owner and a test date"
+level = "operational"
+parent_document = "DOC-0002"
+parent_objective = "OBJ-0001"
+replaces = "OBJ-0003"
+
+[[measures]]
+name = "Detections with no owner"
+target = "none"
+observed = "from the detection register"

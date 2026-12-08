@@ -1,0 +1,28 @@
+title = "A CLEAR scenario resolves its approver role from GOALS"
+
+[[step]]
+run = ["add", "document", "@doc.toml", "--date", "2026-01-10"]
+exit = 0
+
+[[step]]
+run = ["add", "authority", "@aut.toml", "--date", "2026-01-11"]
+exit = 0
+
+[[step]]
+run = ["authorities", "--for", "clear", "--as-of", "2026-03-01"]
+exit = 0
+says = ["Scenario Approver"]
+
+[[step]]
+run = ["approve", "AUT-0001", "--by", "Reviewer One", "--date", "2026-01-12"]
+exit = 0
+says = ["claim written in a file", "approved-stated"]
+
+[[step]]
+run = ["authorities", "--for", "clear", "--as-of", "2026-03-01"]
+exit = 0
+says = ["Scenario Approver", "\"label\": \"stated\""]
+
+[expect.states]
+DOC-0001 = "draft"
+AUT-0001 = "approved-stated"

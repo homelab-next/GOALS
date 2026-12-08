@@ -1,0 +1,16 @@
+{
+ "body_file": "DOC-0002-body.md",
+ "body_sha256": "2ef50c1c5ba804d53c38dfc317e7b463a0ea881cd5d5e6d662c9f33b9424314f",
+ "content_hash": "54113609c248cff68d99c7515f1abd2ae92b12b5691ffb50299a04bc144fb248",
+ "created": "2026-01-10",
+ "defaults": [],
+ "gap_notes": [],
+ "id": "DOC-0002",
+ "issued": "2026-01-20",
+ "issuer": "Security Operations Manager",
+ "level": "operational",
+ "replaces": null,
+ "review_date": "2026-03-01",
+ "schema": "goals-document/1",
+ "title": "Detection Engineering Guidance"
+}

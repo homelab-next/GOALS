@@ -1,0 +1,9 @@
+schema = "goals-authority/1"
+role = "Scenario Approver"
+issued_by = "DOC-0001"
+valid_from = "2026-01-01"
+valid_until = "2026-12-31"
+[[decisions]]
+library = "clear"
+gate = "approve"
+scope = "scenario approval"

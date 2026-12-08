@@ -1,0 +1,29 @@
+{
+ "catalogue": null,
+ "content_hash": "13a19cd987bd550f36498ee88fa5469987f6e4d70ea3bc68980ae1d01606ac89",
+ "created": "2026-01-25",
+ "decisions": [
+  {
+   "gate": "approve",
+   "library": "clear",
+   "scope": "scenario approval"
+  },
+  {
+   "gate": "approve",
+   "library": "goals",
+   "scope": "documents, objectives, lines and authorities"
+  }
+ ],
+ "defaults": [],
+ "delegable": false,
+ "gap_notes": [],
+ "id": "AUT-0001",
+ "issued_by": "DOC-0001",
+ "item_sha256": null,
+ "references_checked": false,
+ "replaces": null,
+ "role": "Security Programme Director",
+ "schema": "goals-authority/1",
+ "valid_from": "2026-01-05",
+ "valid_until": "2027-12-31"
+}

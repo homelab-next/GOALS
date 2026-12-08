@@ -1,0 +1,4 @@
+schema = "goals-line/1"
+name = "Know the estate"
+objectives = ["OBJ-0002", "OBJ-0009"]
+end_state = "Every managed system is known and has a named owner."

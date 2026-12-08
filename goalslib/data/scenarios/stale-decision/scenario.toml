@@ -1,0 +1,23 @@
+title = "A record edited by hand after its decision: the decision counts for nothing"
+
+[[step]]
+run = ["add", "document", "@doc.toml", "--date", "2026-01-10"]
+exit = 0
+
+[[step]]
+run = ["approve", "DOC-0001", "--by", "Reviewer One", "--date", "2026-01-12"]
+exit = 0
+
+[[step]]
+edit = { file = "documents/DOC-0001.json", old = "Strategy", new = "Strategy, changed" }
+
+[[step]]
+run = ["get", "DOC-0001"]
+exit = 3
+says = ["stale: the decision was written against a different version of the record"]
+
+[expect.states]
+DOC-0001 = "draft"
+
+[expect.standing]
+DEC-0001 = "stale"

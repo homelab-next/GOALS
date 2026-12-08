@@ -1,0 +1,17 @@
+title = "A reject with no reason is refused and nothing is written"
+
+[[step]]
+run = ["add", "document", "@doc.toml", "--date", "2026-01-10"]
+exit = 0
+
+[[step]]
+run = ["reject", "DOC-0001", "--by", "Reviewer One", "--date", "2026-01-12"]
+exit = 1
+says = ["--reason holds no text"]
+
+[[step]]
+run = ["reject", "DOC-0001", "--by", "Reviewer One", "--date", "2026-01-12", "--reason", "   "]
+exit = 1
+
+[expect.states]
+DOC-0001 = "draft"

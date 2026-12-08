@@ -1,0 +1,28 @@
+{
+ "catalogue": null,
+ "content_hash": "a7de49ef293b9a3ac318d1b30d7c64f59b3f4a5b934602742fb5fb11c6314354",
+ "created": "2026-01-25",
+ "decisions": [
+  {
+   "gate": "approve",
+   "library": "hunt",
+   "scope": "plans for hunt:T9999"
+  }
+ ],
+ "defaults": [
+  "delegable: false (default)"
+ ],
+ "delegable": false,
+ "gap_notes": [
+  "names no item of the hunt catalogue"
+ ],
+ "id": "AUT-0005",
+ "issued_by": "DOC-0002",
+ "item_sha256": null,
+ "references_checked": false,
+ "replaces": null,
+ "role": "Detection Lead",
+ "schema": "goals-authority/1",
+ "valid_from": null,
+ "valid_until": null
+}

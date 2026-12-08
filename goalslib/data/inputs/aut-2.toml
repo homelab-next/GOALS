@@ -1,0 +1,11 @@
+schema = "goals-authority/1"
+role = "Chief Information Security Officer"
+issued_by = "DOC-0001"
+valid_from = "2026-01-05"
+valid_until = "2026-02-28"
+delegable = true
+
+[[decisions]]
+library = "harden"
+gate = "two-person"
+scope = "baseline changes"

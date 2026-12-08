@@ -1,0 +1,16 @@
+{
+ "content_hash": "69b2c0e3c5371ec6c049d13aa4507ad84c136ca375cb77f6b6cae6384dd80f53",
+ "created": "2026-01-20",
+ "defaults": [],
+ "end_state": "An intrusion is found within a day and every detection has an owner.",
+ "gap_notes": [],
+ "id": "LOE-0001",
+ "name": "Detect and respond",
+ "objectives": [
+  "OBJ-0001",
+  "OBJ-0004",
+  "OBJ-0005"
+ ],
+ "replaces": null,
+ "schema": "goals-line/1"
+}

@@ -1,0 +1,25 @@
+title = "An authority whose valid_until is before as-of is lapsed, beside its state"
+
+[[step]]
+run = ["add", "document", "@doc.toml", "--date", "2026-01-10"]
+exit = 0
+
+[[step]]
+run = ["add", "authority", "@aut.toml", "--date", "2026-01-11"]
+exit = 0
+
+[[step]]
+run = ["approve", "AUT-0001", "--by", "Reviewer One", "--date", "2026-01-12"]
+exit = 0
+
+[[step]]
+run = ["authorities", "--as-of", "2026-06-01"]
+exit = 0
+says = ["authority AUT-0001 is lapsed (valid_until 2026-02-28 before as-of 2026-06-01)"]
+
+[expect]
+as_of = "2026-06-01"
+gaps = ["authority AUT-0001 is lapsed (valid_until 2026-02-28 before as-of 2026-06-01)"]
+
+[expect.states]
+AUT-0001 = "approved-stated"

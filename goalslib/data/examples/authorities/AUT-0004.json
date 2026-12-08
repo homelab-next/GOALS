@@ -1,0 +1,26 @@
+{
+ "catalogue": null,
+ "content_hash": "a9822edf97d0f84471a6138ae8a005ae56949beaee78159383b3f2f3e3eeddbc",
+ "created": "2026-01-25",
+ "decisions": [
+  {
+   "gate": "approve",
+   "library": "clear",
+   "scope": "scenario approval"
+  }
+ ],
+ "defaults": [
+  "delegable: false (default)"
+ ],
+ "delegable": false,
+ "gap_notes": [],
+ "id": "AUT-0004",
+ "issued_by": "DOC-0002",
+ "item_sha256": null,
+ "references_checked": false,
+ "replaces": null,
+ "role": "Operations Manager",
+ "schema": "goals-authority/1",
+ "valid_from": null,
+ "valid_until": null
+}

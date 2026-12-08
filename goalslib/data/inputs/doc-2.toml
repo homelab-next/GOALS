@@ -1,0 +1,7 @@
+schema = "goals-document/1"
+level = "operational"
+title = "Detection Engineering Guidance"
+issuer = "Security Operations Manager"
+issued = "2026-01-20"
+review_date = "2026-03-01"
+body_file = "doc-2-body.md"

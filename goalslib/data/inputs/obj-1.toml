@@ -1,0 +1,14 @@
+schema = "goals-objective/1"
+statement = "Detect an intrusion in a managed system within one working day"
+level = "strategic"
+parent_document = "DOC-0001"
+
+[[measures]]
+name = "Median time to detect"
+target = "under 8 hours"
+observed = "from the case ledger, each quarter"
+
+[[measures]]
+name = "Share of intrusions found by our own detections"
+target = "at least 80 percent"
+observed = "from the post-incident reviews"

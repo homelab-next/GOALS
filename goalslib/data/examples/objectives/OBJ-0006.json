@@ -1,0 +1,16 @@
+{
+ "content_hash": "aa0e9f103bf8399221eb33159f6f832f1982755607d8c1161ede9a00bbfc5564",
+ "created": "2026-01-15",
+ "defaults": [],
+ "gap_notes": [
+  "objective has no measure"
+ ],
+ "id": "OBJ-0006",
+ "level": "operational",
+ "measures": [],
+ "parent_document": "DOC-0002",
+ "parent_objective": "OBJ-0001",
+ "replaces": null,
+ "schema": "goals-objective/1",
+ "statement": "Every detection is tested once a year"
+}

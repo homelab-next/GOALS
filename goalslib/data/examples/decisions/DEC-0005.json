@@ -1,0 +1,10 @@
+{
+ "by": "Reviewer One",
+ "date": "2026-02-12",
+ "decision": "reject",
+ "id": "DEC-0005",
+ "reason": "Too broad for one year.",
+ "schema": "goals-decision/1",
+ "target": "OBJ-0004",
+ "target_sha256": "90aa41e335b1f3086f80c9554a01d4315651b77e4ad16dbbb2754ca96f2eebfc"
+}

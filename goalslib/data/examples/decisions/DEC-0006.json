@@ -1,0 +1,10 @@
+{
+ "by": "Reviewer One",
+ "date": "2026-02-13",
+ "decision": "approve",
+ "id": "DEC-0006",
+ "reason": null,
+ "schema": "goals-decision/1",
+ "target": "LOE-0001",
+ "target_sha256": "3785fe1c3e372be0324e76336b90e11aedcef53749e247a0da8c38708fa6a093"
+}

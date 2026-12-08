@@ -1,0 +1,11 @@
+title = "A level not in the list is kept as other with a note"
+
+[[step]]
+run = ["add", "document", "@doc.toml", "--date", "2026-01-10"]
+exit = 0
+says = ["level not in the known list, kept as other"]
+
+[[step]]
+run = ["get", "DOC-0001"]
+exit = 0
+says = ["level: other", "level: other (default)"]

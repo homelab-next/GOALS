@@ -1,0 +1,8 @@
+schema = "goals-authority/1"
+role = "Role A"
+issued_by = "DOC-0001"
+
+[[decisions]]
+library = "clear"
+gate = "approve"
+scope = "scenario approval"

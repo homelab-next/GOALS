@@ -1,0 +1,4 @@
+schema = "goals-line/1"
+name = "Detect and respond"
+objectives = ["OBJ-0001", "OBJ-0004", "OBJ-0005"]
+end_state = "An intrusion is found within a day and every detection has an owner."

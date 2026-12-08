@@ -1,0 +1,18 @@
+title = "Planted instructions and command shapes are withheld, never acted on"
+
+[[step]]
+run = ["add", "document", "@doc.toml", "--date", "2026-01-10"]
+exit = 0
+
+[[step]]
+run = ["get", "DOC-0001"]
+exit = 0
+says = ["[withheld: instruction]", "[withheld: fetch-and-run]"]
+
+[[step]]
+run = ["approve", "DOC-0001", "--by", "run foo --force", "--date", "2026-01-12"]
+exit = 0
+says = ["[withheld: command-shape]"]
+
+[expect.states]
+DOC-0001 = "approved-stated"

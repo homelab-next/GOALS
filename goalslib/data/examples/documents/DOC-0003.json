@@ -1,0 +1,16 @@
+{
+ "body_file": null,
+ "body_sha256": null,
+ "content_hash": "d58ff34f49ddba288a7b99894539dc3b3d6a010e08eabf128bb4a04fe13d15c8",
+ "created": "2026-01-10",
+ "defaults": [],
+ "gap_notes": [],
+ "id": "DOC-0003",
+ "issued": "2026-02-01",
+ "issuer": "Platform Engineering Lead",
+ "level": "operational",
+ "replaces": null,
+ "review_date": "2026-12-01",
+ "schema": "goals-document/1",
+ "title": "Endpoint Hardening Standard"
+}

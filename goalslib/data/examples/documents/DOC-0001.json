@@ -1,0 +1,16 @@
+{
+ "body_file": "DOC-0001-body.md",
+ "body_sha256": "fd73230a8c9eb1402ba49f9210bd562b6d5e2c46fe81d18216bdad5b9c43c1ec",
+ "content_hash": "aa0bbd9897b61c14392752d4f7b8c3c1b0e3c7ecc6533729c607882d08351d4e",
+ "created": "2026-01-10",
+ "defaults": [],
+ "gap_notes": [],
+ "id": "DOC-0001",
+ "issued": "2026-01-05",
+ "issuer": "Chief Information Security Officer",
+ "level": "strategic",
+ "replaces": null,
+ "review_date": "2027-01-05",
+ "schema": "goals-document/1",
+ "title": "Enterprise Security Strategy"
+}

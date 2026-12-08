@@ -1,0 +1,25 @@
+title = "Two roles cover one scope: reported on both, never resolved"
+
+[[step]]
+run = ["add", "document", "@doc.toml", "--date", "2026-01-10"]
+exit = 0
+
+[[step]]
+run = ["add", "authority", "@a.toml", "@b.toml", "--date", "2026-01-11"]
+exit = 0
+
+[[step]]
+run = ["approve", "AUT-0001", "--by", "Reviewer One", "--date", "2026-01-12"]
+exit = 0
+
+[[step]]
+run = ["authorities", "--for", "clear"]
+exit = 0
+says = ["conflict: AUT-0001 and AUT-0002 cover (library, gate, scope) with different roles"]
+
+[expect]
+gaps = ["conflict: AUT-0001 and AUT-0002 cover (library, gate, scope) with different roles"]
+
+[expect.states]
+AUT-0001 = "approved-stated"
+AUT-0002 = "draft"

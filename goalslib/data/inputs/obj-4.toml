@@ -1,0 +1,10 @@
+schema = "goals-objective/1"
+statement = "Retire every detection that has not fired or been tested in a year"
+level = "operational"
+parent_document = "DOC-0002"
+parent_objective = "OBJ-0001"
+
+[[measures]]
+name = "Detections untested for a year"
+target = "none"
+observed = "from the detection register"

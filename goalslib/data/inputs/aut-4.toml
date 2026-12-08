@@ -1,0 +1,8 @@
+schema = "goals-authority/1"
+role = "Operations Manager"
+issued_by = "DOC-0002"
+
+[[decisions]]
+library = "clear"
+gate = "approve"
+scope = "scenario approval"

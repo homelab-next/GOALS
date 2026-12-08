@@ -1,0 +1,22 @@
+{
+ "content_hash": "d1f0042bc37e5d2ff992516a84a5712a91fcde98530ec921e7c460e19642790f",
+ "created": "2026-01-15",
+ "defaults": [],
+ "gap_notes": [
+  "objective has no parent document"
+ ],
+ "id": "OBJ-0002",
+ "level": "strategic",
+ "measures": [
+  {
+   "name": "Systems missing from the inventory",
+   "observed": "by comparing the inventory with the network scan",
+   "target": "none"
+  }
+ ],
+ "parent_document": null,
+ "parent_objective": null,
+ "replaces": null,
+ "schema": "goals-objective/1",
+ "statement": "Keep an inventory of every managed system"
+}

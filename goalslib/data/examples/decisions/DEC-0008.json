@@ -1,0 +1,10 @@
+{
+ "by": "Reviewer One",
+ "date": "2026-02-14",
+ "decision": "approve",
+ "id": "DEC-0008",
+ "reason": null,
+ "schema": "goals-decision/1",
+ "target": "AUT-0002",
+ "target_sha256": "8b18c0c499f7bb6fbfb14d123cb06d18c238e91c8aa8c5ba3abfa6d8a069a809"
+}

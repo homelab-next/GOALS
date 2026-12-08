@@ -1,0 +1,16 @@
+{
+ "content_hash": "e7cbbdb86b55728b32cc20e96c780c840d1163b630b594862505576e32a44084",
+ "created": "2026-01-15",
+ "defaults": [],
+ "gap_notes": [
+  "objective has no measure"
+ ],
+ "id": "OBJ-0003",
+ "level": "operational",
+ "measures": [],
+ "parent_document": "DOC-0002",
+ "parent_objective": "OBJ-0001",
+ "replaces": null,
+ "schema": "goals-objective/1",
+ "statement": "Every detection has an owner"
+}

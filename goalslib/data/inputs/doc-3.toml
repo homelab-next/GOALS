@@ -1,0 +1,6 @@
+schema = "goals-document/1"
+level = "operational"
+title = "Endpoint Hardening Standard"
+issuer = "Platform Engineering Lead"
+issued = "2026-02-01"
+review_date = "2026-12-01"

@@ -1,0 +1,25 @@
+{
+ "content_hash": "aca281eaac793029aaef7d07b6e1a9033ca425cf0ddb04e0303d8fd175c3a4cd",
+ "created": "2026-01-15",
+ "defaults": [],
+ "gap_notes": [],
+ "id": "OBJ-0001",
+ "level": "strategic",
+ "measures": [
+  {
+   "name": "Median time to detect",
+   "observed": "from the case ledger, each quarter",
+   "target": "under 8 hours"
+  },
+  {
+   "name": "Share of intrusions found by our own detections",
+   "observed": "from the post-incident reviews",
+   "target": "at least 80 percent"
+  }
+ ],
+ "parent_document": "DOC-0001",
+ "parent_objective": null,
+ "replaces": null,
+ "schema": "goals-objective/1",
+ "statement": "Detect an intrusion in a managed system within one working day"
+}
