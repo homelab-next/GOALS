@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "goalslib"
+version = "0.1.0"
+description = "Guidance, objectives, authorities, lines of effort and strategy: records, gaps and exports. Records only."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+dependencies = []
+
+[project.scripts]
+goals = "goalslib.cli:main"
+
+[tool.setuptools]
+packages = ["goalslib"]
+
+[tool.setuptools.package-data]
+goalslib = ["data/**/*"]
