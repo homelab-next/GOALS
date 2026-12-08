@@ -198,9 +198,15 @@ class Tables(unittest.TestCase):
         self.assertEqual((record["valid_from"], record["valid_until"]), (None, None))
         self.assertIn("wrong type: valid_from is not a date written YYYY-MM-DD, read as none", gaps)
 
-    def test_a_window_that_ends_before_it_starts_is_noted(self):
-        gaps, _, _ = self.gaps("authority", AUT.replace("[[decisions]]", 'valid_from = "2026-05-01"\nvalid_until = "2026-04-01"\n[[decisions]]'))
-        self.assertIn("valid_until is before valid_from", gaps)
+    def test_a_window_that_ends_before_it_starts_is_refused_by_the_checker(self):
+        """valid_from after valid_until is G23 of the checker (the reconciliation's ruling): the add is refused with its reason
+        and nothing is stored, the more careful reading than a stored window that is never valid."""
+        root = tmp(self)
+        path = write(tmp(self), "a.toml", AUT.replace("[[decisions]]", 'valid_from = "2026-05-01"\nvalid_until = "2026-04-01"\n[[decisions]]'))
+        code, found, _ = inproc(["add", "authority", path, "--date", "2026-03-03", "--data", root])
+        self.assertEqual((code, found["error"]["code"]), (1, "rejected"))
+        self.assertEqual(found["error"]["problems"], ["G23 authorities/AUT-0001.json: valid_from is after valid_until"])
+        self.assertEqual(os.listdir(root), [])
 
     def test_decision_entries_are_read_by_a_closed_rule(self):
         body = AUT + ('[[decisions]]\nlibrary = "hunt"\ngate = "none"\nscope = "lowers a gate"\n'
@@ -277,7 +283,7 @@ class Checker(unittest.TestCase):
         root = tmp(self)
         put(root, document(1))
         seen = []
-        with mock.patch.object(checkhook, "check_before_write", side_effect=lambda view: seen.append(dict(view)) or []):
+        with mock.patch.object(checkhook, "check_before_write", side_effect=lambda view, before=None: seen.append(dict(view)) or []):
             a, b = write(tmp(self), "a.toml", DOC), write(tmp(self), "b.toml", DOC.replace("A title", "B"))
             code, _, _ = inproc(["add", "document", a, b, "--date", "2026-03-03", "--data", root])
         self.assertEqual((code, len(seen)), (0, 1))

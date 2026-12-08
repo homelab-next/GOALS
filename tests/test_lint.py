@@ -263,7 +263,7 @@ def _cases():
     add("G34 control character in the body", _body_ok(b"a\x07b\n"), "G34")
     add("G34 tab in the body", _body_ok(b"a\tb\n"), "G34")
     add("G34 format character in the body", _body_ok("a​b\n".encode()), "G34")
-    add("G19 body over 100000 bytes", _body_ok(b"x" * 100001), "G19")
+    add("G19 body over 100000 bytes and a final line feed", _body_ok(b"x" * 100002), "G19")
     add("FILE body not UTF-8", _body_ok(b"\xff\xfe\n"), "FILE")
     add("FILE body missing", _body(None), "FILE")
     add("FILE body_file with a path", edit("documents", "DOC-0001", setkey("body_file", "../x.md"), True), "FILE")

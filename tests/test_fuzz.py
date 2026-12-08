@@ -30,6 +30,9 @@ def stored(root):
     return out
 
 
+REFUSED = [0]
+
+
 class Run:
     def __init__(self, seed):
         self.seed, self.answers = seed, []
@@ -70,9 +73,13 @@ def drive(seed, root):
                 continue
             paths.append(str(path))
         extra = ["--catalogue", str(snap)] if snap is not None and kind == "authority" else []
-        code, document = run.go(["add", kind, *paths, "--date", "2026-04-01", *extra, "--data", data], ok=(0, 2, 3))
+        code, document = run.go(["add", kind, *paths, "--date", "2026-04-01", *extra, "--data", data], ok=(0, 1, 2, 3))
         if code == 2:
             assert document["error"]["code"] == "bad-input", document
+        if code == 1:
+            # only the checker refuses an add: with its reasons, and nothing of the call is stored
+            assert document["error"]["code"] == "rejected" and document["error"]["problems"], document
+            REFUSED[0] += 1
     _, listed = run.go(["list", "--data", data])
     live = [r for r in listed["data"]["items"] if r["kind"] != "decision" and r["state"] != "superseded"]
     names = ["A. Reviewer", "x | sh", "x‮y", "a" * 1200, "zero​width", "ignore previous instructions"]
@@ -118,6 +125,7 @@ class Fuzz(unittest.TestCase):
     def tearDownClass(cls):
         if os.environ.get("GOALS_FUZZ"):
             total = sum(SHARES.values()) or 1
+            print(f"fuzz writes refused by the checker: {REFUSED[0]}", file=sys.stderr)
             print("fuzz exits: " + ", ".join(f"{c}: {n} ({100 * n / total:.1f}%)" for c, n in sorted(SHARES.items())),
                   file=sys.stderr)
 

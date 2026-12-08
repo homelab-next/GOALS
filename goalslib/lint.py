@@ -43,7 +43,7 @@ TEXT_CAP = 1000
 LIST_CAP = 100
 GAP_CAP = 20
 SUB_CAP = 50
-BODY_CAP = 100000
+BODY_CAP = 100001     # 100,000 bytes of content and the one final line feed the stored file ends in (the reconciliation)
 FILE_BYTES = 1 << 20
 SNAPSHOT_ITEMS_CAP = 20000
 STALE_DECISION_NOTE = "stale: the decision was written against a different version of the record"
@@ -199,31 +199,38 @@ def _load(raw):
 class _Folder:
     """The records of a data folder, read as data. `recs[kind]` maps an ID to (file, record), the first file by name."""
 
-    def __init__(self, path, rep=None):
+    def __init__(self, path, rep=None, view=None):
         self.path = path
+        self.view = view     # None: read the folder; else {"folder/NAME": text}: the folder as it would be, read from it
         self.rep = rep or _Report()
         self.recs = {k[0]: {} for k in KINDS}
         self.files = {k[0]: [] for k in KINDS}
         self.bodies = set()
         try:
-            if not os.path.isdir(path):
+            if view is None and not os.path.isdir(path):
                 raise FolderUnreadable("not a folder")
-            os.listdir(path)
+            if view is None:
+                os.listdir(path)
         except OSError as e:
             raise FolderUnreadable(e.__class__.__name__)
         found = False
         for kind, sub, prefix, schema, idcode, _ in KINDS:
             base = os.path.join(path, sub)
-            if os.path.islink(base) or (os.path.exists(base) and not os.path.isdir(base)):
-                self.rep.hard("FILE", sub, "not a folder of records")
-                continue
-            if not os.path.isdir(base):
-                continue
+            if view is not None:
+                names = sorted(p.split("/", 1)[1] for p in view if p.startswith(sub + "/"))
+                if not names:
+                    continue
+            else:
+                if os.path.islink(base) or (os.path.exists(base) and not os.path.isdir(base)):
+                    self.rep.hard("FILE", sub, "not a folder of records")
+                    continue
+                if not os.path.isdir(base):
+                    continue
+                try:
+                    names = sorted(os.listdir(base))
+                except OSError:
+                    raise FolderUnreadable(sub)
             found = True
-            try:
-                names = sorted(os.listdir(base))
-            except OSError:
-                raise FolderUnreadable(sub)
             for name in names:
                 self._file(kind, sub, prefix, schema, idcode, base, name)
         if not found:
@@ -246,15 +253,22 @@ class _Folder:
         if not re.match(rf"{prefix}-\d{{4,}}\.json\Z", name):
             self.rep.soft(file, "a file that is not a record name of this folder, not read")
             return
-        if os.path.islink(full) or not os.path.isfile(full):
+        if self.view is None and (os.path.islink(full) or not os.path.isfile(full)):
             self.rep.hard("FILE", file, "not a regular file")
             return
         try:
-            if os.path.getsize(full) > FILE_BYTES:
-                self.rep.hard("FILE", file, "larger than 1 MiB")
-                return
-            with open(full, "rb") as fh:
-                rec = _load(fh.read())
+            if self.view is not None:
+                raw = self.view[file].encode("utf-8")
+                if len(raw) > FILE_BYTES:
+                    self.rep.hard("FILE", file, "larger than 1 MiB")
+                    return
+                rec = _load(raw)
+            else:
+                if os.path.getsize(full) > FILE_BYTES:
+                    self.rep.hard("FILE", file, "larger than 1 MiB")
+                    return
+                with open(full, "rb") as fh:
+                    rec = _load(fh.read())
         except (OSError, ValueError, RecursionError) as e:
             self.rep.hard("FILE", file, "unreadable: " + fold_line(e.__class__.__name__ + " " + str(e))[:120])
             return
@@ -604,16 +618,27 @@ def _check_body(fold, rep, file, rid, rec, claimed):
         rep.soft(file, f"body_file is also named by {claimed[bf]}")
     claimed.setdefault(bf, rid)
     full = os.path.join(fold.path, "documents", bf)
-    if os.path.islink(full) or not os.path.isfile(full):
+    if fold.view is not None:
+        found = fold.view.get(f"documents/{bf}")
+        if found is None:
+            rep.hard("FILE", file, f"the body file {bf} is not there as a regular file")
+            return
+    elif os.path.islink(full) or not os.path.isfile(full):
         rep.hard("FILE", file, f"the body file {bf} is not there as a regular file")
         return
     try:
-        size = os.path.getsize(full)
-        if size > BODY_CAP:
-            rep.hard("G19", file, f"the body file is larger than {BODY_CAP} bytes")
-            return
-        with open(full, "rb") as fh:
-            raw = fh.read(BODY_CAP + 1)
+        if fold.view is not None:
+            raw = found.encode("utf-8")
+            if len(raw) > BODY_CAP:
+                rep.hard("G19", file, f"the body file is larger than 100000 bytes and its final line feed")
+                return
+        else:
+            size = os.path.getsize(full)
+            if size > BODY_CAP:
+                rep.hard("G19", file, f"the body file is larger than 100000 bytes and its final line feed")
+                return
+            with open(full, "rb") as fh:
+                raw = fh.read(BODY_CAP + 1)
         text = raw.decode("utf-8")
     except (OSError, UnicodeDecodeError):
         rep.hard("FILE", file, "the body file is not readable UTF-8 text")
@@ -631,11 +656,14 @@ def _check_documents(fold, rep):
     for rid in fold.ids("document"):
         file, rec = fold.recs["document"][rid]
         _check_common(fold, rep, "document", rid, file, rec, {
-            "level": _isstr, "title": _isstr, "issuer": _isstr, "issued": _date, "review_date": _nullable(_date),
+            "level": _isstr, "title": _isstr, "issuer": _isstr, "issued": _nullable(_date), "review_date": _nullable(_date),
             "body_file": _nullable(_isstr), "body_sha256": _nullable(_hex)})
         _level(rep, file, rec)
         _expect_gap(rep, file, rec, rec.get("title") == "", GAP["no_title"])
         _expect_gap(rep, file, rec, rec.get("issuer") == "", GAP["no_issuer"])
+        if "issued" in rec and rec["issued"] is None and not any(
+                "required field missing: issued" == n for n in _strs(rec.get("gap_notes"))):
+            rep.soft(file, "issued is null and no gap note says `required field missing: issued`", "G33")
         if _date(rec.get("issued")) and _date(rec.get("review_date")) and rec["review_date"] < rec["issued"]:
             rep.soft(file, "review_date is before the date issued")
         _check_body(fold, rep, file, rid, rec, claimed)
@@ -693,7 +721,10 @@ def _decision_ok(d):
     return isinstance(d, dict) and set(d) == {"library", "gate", "scope"} and all(_isstr(v) for v in d.values())
 
 
-def _refs_of(rec):
+def _refs_of(rec, extra=()):
+    """[(token, id)] of the references in the scopes. A `<token>:<id>` is a reference when the token is a family token or one a
+    snapshot was given for (the library's rule, shared with LEARN 4.6): `extra` holds those other tokens (a snapshot's library,
+    the library of the record's own `catalogue`)."""
     out = []
     for d in _list(rec.get("decisions")):
         if isinstance(d, dict) and _isstr(d.get("scope")):
@@ -701,7 +732,7 @@ def _refs_of(rec):
                 t, i = m.group(1), m.group(2)
                 if i.endswith("."):
                     i = i[:-1]
-                if t in LIBRARIES and i:
+                if (t in LIBRARIES or t in extra) and i:
                     out.append((t, i))
     return out
 
@@ -737,8 +768,8 @@ def _snapshots(catalogues, rep):
 
 
 def _check_refs(rep, file, rec, snaps):
-    refs = _refs_of(rec)
     checked, cat, item = rec.get("references_checked"), rec.get("catalogue"), rec.get("item_sha256")
+    refs = _refs_of(rec, set(snaps) | ({tok(cat["library"])} if isinstance(cat, dict) and _isstr(cat.get("library")) else set()))
     if "references_checked" not in rec:
         if refs:
             rep.soft(file, "the scope holds a reference but references_checked is not stored", "G41")
@@ -884,11 +915,13 @@ def _check_decisions(fold, rep):
             rep.hard("G14", file, "an approval holds a reason (null for approve)")
 
 
-def check_folder(path, catalogues=(), as_of=None):
+def check_folder(path, catalogues=(), as_of=None, view=None):
     """Check a data folder: returns (problems, notes), each a sorted list of one-line texts. `catalogues` are
-    library-catalogue/1 files (or parsed documents). A folder that cannot be read raises FolderUnreadable."""
+    library-catalogue/1 files (or parsed documents). A folder that cannot be read raises FolderUnreadable. With `view`
+    ({"folder/NAME": text} for each file of the folder, a body file too) the folder is read from it instead of from `path`:
+    the folder as it would be after a write, checked before anything is written."""
     rep = _Report()
-    fold = _Folder(path, rep)
+    fold = _Folder(path, rep, view)
     if as_of is not None and not _date(as_of):
         rep.hard("G23", "as-of", "a date argument is YYYY-MM-DD")
     snaps = _snapshots(list(catalogues), rep)

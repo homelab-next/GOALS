@@ -117,8 +117,6 @@ class Reading:
                 self.gaps.append(GAP["no_issuer_document"])
             f["valid_from"] = self.date("valid_from")
             f["valid_until"] = self.date("valid_until")
-            if f["valid_from"] and f["valid_until"] and f["valid_until"] < f["valid_from"]:
-                self.gaps.append(GAP["window"])
             f["delegable"] = self.delegable()
             f["replaces"] = self.ref("replaces", "AUT")
             checked, catalogue, item_sha, gaps, defaults = snapshot.check(f["decisions"], snaps)
@@ -273,6 +271,10 @@ class Reading:
             self.gaps.append(GAP["body_missing"] if str(bad) == "is not there" else f"body_file {bad}, left out")
             return
         self.body, hid = clean_body(raw)
+        if len(self.body.encode("utf-8")) > BODY_BYTES + 1:
+            # a byte that is not UTF-8 is replaced by three: the content stored is capped like the source (design 2.5)
+            self.body = self.body.encode("utf-8")[:BODY_BYTES].decode("utf-8", "ignore").rstrip("\n") + "\n"
+            more = True
         if hid:
             self.gaps.append(GAP_FIELD["invisible"].format(f="body_file"))
         if more:

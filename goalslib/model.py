@@ -97,7 +97,6 @@ GAP = {
     "body_changed": "stale: the body file differs from its body_sha256",
     "body_cut": "body file exceeds 100000 bytes, truncated",
     "library": "library token not in the known list, kept as written",
-    "window": "valid_until is before valid_from",
 }
 GAP_FIELD = {
     "missing": "required field missing: {f}",
