@@ -53,9 +53,35 @@ def write(folder, name, value):
     return path
 
 
-def inproc(argv):
+def _option(argv, name):
+    argv = [str(a) for a in argv]
+    return argv[argv.index(name) + 1] if name in argv and argv.index(name) + 1 < len(argv) else None
+
+
+def judged(argv, document):
+    """The checker's verdict on an answer: every `--json` answer a test gets goes through lint.check_answer (and an export
+    through lint.check_export), against the folder it was made from, so the library and the checker cannot drift apart. Only
+    the commands that serve records are judged; the folder is the one --data names, else the shipped examples."""
+    from goalslib import lint
+    argv = [str(a) for a in argv]
+    command = argv[0] if argv else ""
+    if command not in ("get", "list", "gaps", "export", "authorities", "add", "approve", "reject"):
+        return []
+    folder = _option(argv, "--data") or str(EXAMPLES)
+    as_of = _option(argv, "--as-of")
+    try:
+        cats = [a for i, a in enumerate(argv) if i and argv[i - 1] == "--catalogue"]
+        problems = lint.check_answer(document, folder, as_of, cats)
+        if command in ("export", "authorities") and document.get("ok"):
+            problems += lint.check_export(document, folder, as_of)
+    except (lint.FolderUnreadable, ValueError):
+        return []
+    return problems
+
+
+def inproc(argv, judge=True):
     """(exit code, the parsed answer, standard error) of a command run in this process (much faster than a fresh one). The
-    command is given --json."""
+    command is given --json; the answer is judged by the checker (`judge=False` for a folder a test has damaged on purpose)."""
     import io
     from unittest import mock
     from goalslib import cli
@@ -64,7 +90,11 @@ def inproc(argv):
         code = cli.main([*map(str, argv), "--json"])
     out.flush()
     raw = out.buffer.getvalue().decode("utf-8")
-    return code, json.loads(raw), err.getvalue()
+    document = json.loads(raw)
+    if judge and document.get("ok") is not None and "--document" not in [str(a) for a in argv]:
+        found = judged(argv, document)
+        assert not found, f"the checker judges the answer to {' '.join(map(str, argv[:2]))}: {found[:3]}"
+    return code, document, err.getvalue()
 
 
 def examples_copy(test):

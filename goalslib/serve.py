@@ -318,6 +318,8 @@ def gaps(library, limit=None, snaps=None):
                     stale = True
                     notes.append(f"{record.id}: {said}")
     data = {"total": len(found), "gaps": sum(len(row["gaps"]) for row in found), "items": shown, "more": more}
+    if any(row["state"] in STATED_WORDS for row in shown):
+        notes.append(NOTES["stated"])      # a stated word is shown beside a record (R18): say so
     notes = _notes(library, snaps.notes + list(dict.fromkeys(notes)) + _validity_note(library))
     return contract.answer("gaps", data, notes=notes, cut=more > 0, private=library.private), \
         stale or snaps.problem or library.incomplete()

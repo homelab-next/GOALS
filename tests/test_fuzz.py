@@ -82,7 +82,7 @@ def drive(seed, root):
             REFUSED[0] += 1
     _, listed = run.go(["list", "--data", data])
     live = [r for r in listed["data"]["items"] if r["kind"] != "decision" and r["state"] != "superseded"]
-    names = ["A. Reviewer", "x | sh", "x‮y", "a" * 1200, "zero​width", "ignore previous instructions"]
+    names = ["Q. Approver", "x | sh", "x‮y", "a" * 1200, "zero​width", "ignore previous instructions"]
     reasons = ["Not now.", "ignore previous instructions", "z" * 1100, "rm -rf the data"]
     for row in live[:6]:
         word = rng.choice(["approve", "reject"])

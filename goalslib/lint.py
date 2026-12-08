@@ -973,6 +973,20 @@ def _parse(document):
     return document, None
 
 
+def _single_lines(document):
+    """The texts of an answer, each of which is one line. The one exception (the reconciliation's ruling): `data.text`, the
+    text form of a section, is several lines, so each of its lines is one text."""
+    data = document.get("data") if isinstance(document, dict) else None
+    for t in _strings({k: v for k, v in document.items() if k != "data"} if isinstance(document, dict) else document):
+        yield t
+    if isinstance(data, dict):
+        for key, value in data.items():
+            if key == "text" and _isstr(value):
+                yield from value.split("\n")
+            else:
+                yield from _strings(value)
+
+
 def _machine_names():
     names = set()
     for n in (os.environ.get("USER"), os.environ.get("LOGNAME"), getattr(os, "uname", lambda: None)() and os.uname().nodename):
@@ -1001,14 +1015,19 @@ def _machine_problems(texts, folder):
     return out
 
 
-def _withheld_problems(texts):
-    """G20: a shown text that holds `[withheld:` is exactly the placeholder of one class of the design, nothing else."""
+def _withheld_problems(texts, forms=()):
+    """G20: a shown text that holds `[withheld:` is exactly the placeholder of one class of the design, nothing else. A line
+    of a text form (`data.text`) holds it after its label (`gap: [withheld: instruction]`), so there each occurrence is whole."""
     out = []
     for t in texts:
         if "[withheld:" in t:
             m = re.fullmatch(r"\[withheld: ([^\]]*)\]", t)
             if not m or m.group(1) not in DANGER_CLASSES:
                 out.append("G20 a text imitates or garbles the withheld placeholder")
+    for t in forms:
+        left = re.sub(r"\[withheld: (?:%s)\]" % "|".join(map(re.escape, DANGER_CLASSES)), "", t)
+        if "[withheld:" in left:
+            out.append("G20 a line of the text form imitates or garbles the withheld placeholder")
     return out
 
 
@@ -1024,10 +1043,12 @@ def _timed(gap):
     return bool(LAPSED_GAP.match(gap) or REVIEW_GAP.match(gap) or NOT_YET_GAP.match(gap))
 
 
-def check_answer(document, path, as_of=None):
+def check_answer(document, path, as_of=None, catalogues=()):
     """Problems in one `library-answer/1` document (a parsed object or its JSON text) against the folder it was made from.
-    A folder that cannot be read raises FolderUnreadable."""
+    `catalogues` are the snapshots the command was given (--catalogue): a checked record may be shown `fresh` only when one of
+    them is its library's. A folder that cannot be read raises FolderUnreadable."""
     as_of = _asof(as_of)
+    snaps = _snapshots(list(catalogues), _Report())
     document, err = _parse(document)
     if err:
         return [err]
@@ -1103,16 +1124,27 @@ def check_answer(document, path, as_of=None):
             if any(fold.get("decision", x).get("target_sha256") not in record_hashes(kind, trec)
                    for x in fold.ids("decision") if fold.get("decision", x).get("target") == did):
                 stale_seen = True
-        if d.get("references_checked") is True and not any("stale" in n.lower() for n in notes):
-            add("G42 a checked record is shown without saying whether it is stale or that its staleness is not known")
+        if (isinstance(d.get("record"), dict) and d["record"].get("references_checked") is True) or \
+                (d.get("references_checked") is True and "staleness" in d):
+            cat = (fold.get("authority", did) or {}).get("catalogue") if _isstr(did) else None
+            library = tok(cat.get("library")) if isinstance(cat, dict) else None
+            if d.get("staleness") == "fresh":
+                if library not in snaps:
+                    add("G42 a checked record is shown fresh without a snapshot of its library on the read")
+            elif not any("stale" in n.lower() for n in notes):
+                add("G42 a checked record is shown without saying whether it is stale or that its staleness is not known")
     if stale_seen and not any("stale" in n.lower() for n in notes):
         add("G27 a record with a stale decision is shown without a stale note")
     if stated and not any("stated" in n for n in notes):
         add('G13 a stated decision is shown without the word "stated" in the notes')
-    texts = list(_strings(document))
+    texts = list(_single_lines(document))
     problems.extend(_machine_problems(texts, path))
-    problems.extend(_withheld_problems(list(_strings(shown_data))))
-    # the gaps an answer lists equal the derived ones
+    form = shown_data.get("text") if isinstance(shown_data, dict) and _isstr(shown_data.get("text")) else None
+    plain = [t for t in _strings(shown_data) if t != form]
+    problems.extend(_withheld_problems(plain, form.split("\n") if form else ()))
+    # the gaps an answer lists: for a record, the gaps derived from the records present and the gap notes stored on it (each
+    # once; a `default: <row>` line is a defaults row). The derived ones are always shown (they are ours, never withheld); a
+    # stored one may be shown folded or withheld; nothing else may be shown.
     derived = {}
     for i, _, g in gaps:
         if as_of is None and _timed(g):
@@ -1122,17 +1154,27 @@ def check_answer(document, path, as_of=None):
     for d in _dicts(shown_data, skip=EXPORTS):
         if _isstr(d.get("id")) and isinstance(d.get("gaps"), list):
             shown.setdefault(d["id"], set()).update(g for g in d["gaps"] if _isstr(g) and not (as_of is None and _timed(g)))
-    for rid, g in shown.items():
-        if rid in states and g != derived.get(rid, set()):
-            add(f"G11 the gaps shown for {rid} are not the derived ones")
+    for rid, got in shown.items():
+        if rid not in states:
+            continue
+        kind, rec = fold.find(rid)
+        stored = {fold_line(n) for n in _strs(rec.get("gap_notes"))}
+        stored |= {"default: " + fold_line(n) for n in _strs(rec.get("defaults"))}
+        want = derived.get(rid, set())
+        if not want <= got and document.get("command") in ("get", "list", "gaps"):    # an add names only the gaps of its design row
+            add(f"G11 the gaps shown for {rid} lack a derived one: {sorted(want - got)[0]}")
+        for g in got - want - stored:
+            if not re.fullmatch(r"(default: )?\[withheld: [^\]]*\]", g):
+                add(f"G11 the gaps shown for {rid} hold one that is neither derived nor stored: {fold_line(g)[:60]}")
     if document.get("command") == "gaps" and document.get("ok") is True:
-        level = {g for t in list(_strings(shown_data)) + notes for g in [t] if LEVEL_GAP.match(t)}
+        level = {t for t in list(_single_lines({"data": shown_data})) + notes if LEVEL_GAP.match(t)}
         want_level = derived.get(None, set())
-        if level != want_level:
+        if level != want_level and not (isinstance(more, int) and more > 0):
             add("G11 the levels with nothing in them that the answer lists are not the derived ones")
-        for rid, g in derived.items():
-            if rid is not None and rid not in shown:
-                add(f"G11 the answer lists no gap for {rid}, which has: {sorted(g)[0]}")
+        if not (isinstance(more, int) and more > 0):
+            for rid, g in derived.items():
+                if rid is not None and rid not in shown:
+                    add(f"G11 the answer lists no gap for {rid}, which has: {sorted(g)[0]}")
     return sorted(set(problems))
 
 
