@@ -15,7 +15,8 @@ dependencies = []
 goals = "goalslib.cli:main"
 
 [tool.setuptools]
-packages = ["goalslib"]
+packages = ["goalslib", "goalslib.spine"]
 
 [tool.setuptools.package-data]
 goalslib = ["data/**/*"]
+"goalslib.spine" = ["data/*"]

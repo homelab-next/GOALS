@@ -1,0 +1,290 @@
+# The modules of the family: one table per module. HUB holds the one copy.
+# `status`: built, outline (an outline only: no code yet) or reference (the conformance kit's invented module).
+# `kinds`: the item kinds and the shape (a regular expression, whole-ID match) of each kind's IDs; an empty shape is not known yet.
+# `schemas`: the schemas the module writes, read from its own describe where it has one.
+
+[[module]]
+token = "hunt"
+name = "HUNT"
+package = "attackhunt"
+command = "hunt"
+language = "python"
+status = "built"
+title = "Hunt plans for MITRE ATT&CK techniques"
+aliases = ["attackhunt"]
+schemas = ["hunt-outcome/1"]
+[module.kinds]
+plan = "T[0-9]{4}(\\.[0-9]{3})?"
+
+[[module]]
+token = "clear"
+name = "CLEAR"
+package = "attackclear"
+command = "clearplan"
+language = "python"
+status = "built"
+title = "Response plans for MITRE ATT&CK techniques"
+aliases = ["attackclear"]
+schemas = ["clear-afteraction/1", "clear-answer/1", "clear-lead/1", "clear-ledger/1", "clear-plan/1", "clear-record/1", "clear-reference/1", "clear-request/1", "clear-sources/1"]
+[module.kinds]
+response = "T[0-9]{4}(\\.[0-9]{3})?"
+action = "[a-z][a-z0-9-]*"
+
+[[module]]
+token = "harden"
+name = "HARDEN"
+package = "attackharden"
+command = "hardenplan"
+language = "python"
+status = "built"
+title = "Hardening measures by MITRE ATT&CK mitigation ID"
+aliases = ["attackharden"]
+schemas = ["harden-plan/1"]
+[module.kinds]
+measure = "M[0-9]{4}"
+
+[[module]]
+token = "assess"
+name = "ASSESS"
+package = "attackassess"
+command = "assessplan"
+language = "python"
+status = "built"
+title = "Checks by ID: what to check, and the evidence that would show it"
+aliases = ["attackassess"]
+schemas = ["assess-handback/1", "assess-plan/1", "assess-result/1"]
+[module.kinds]
+state = "state:M[0-9]{4}"
+detect = "detect:T[0-9]{4}(\\.[0-9]{3})?"
+restore = "restore:[a-z-]+"
+sustain = "sustain:[a-z-]+"
+
+[[module]]
+token = "s2t"
+name = "Strat2Task"
+package = "strat2task"
+command = "s2t"
+language = "python"
+status = "built"
+title = "Strategy to tasks: a checked chain, and one tasking per task"
+aliases = ["strat2task"]
+schemas = ["s2t-outcome/1", "s2t-tasking/2"]
+[module.kinds]
+strategy = "S-[0-9]{2,}"
+objective = "O-[0-9]{2,}"
+effect = "E-[0-9]{2,}"
+task = "T-[0-9]{2,}"
+
+[[module]]
+token = "learn"
+name = "LEARN"
+package = "learnlib"
+command = "learn"
+language = "python"
+status = "built"
+title = "Lessons learned: records, root causes and proposals"
+aliases = []
+schemas = ["improvement/1", "learn-analysis/1", "learn-decision/1", "learn-lesson/1", "learn-proposal/1"]
+[module.kinds]
+lesson = "LRN-[0-9]{4,}"
+lead = "LED-[0-9]{4,}"
+look = "LOK-[0-9]{4,}"
+proposal = "PRP-[0-9]{4,}"
+analysis = "ANC-[0-9]{4,}"
+decision = "DEC-[0-9]{4,}"
+
+[[module]]
+token = "asq"
+name = "ASQ"
+package = "asqlib"
+command = "asq"
+language = "python"
+status = "built"
+title = "Analytical structured questions: records, answers and decisions"
+aliases = []
+schemas = ["asq-answer/1", "asq-ask/1", "asq-assignment/1", "asq-context/1", "asq-decision/1", "asq-question/1"]
+[module.kinds]
+question = "ASQ-[0-9]{4,}"
+assignment = "ASG-[0-9]{4,}"
+answer = "ANS-[0-9]{4,}"
+decision = "DEC-[0-9]{4,}"
+
+[[module]]
+token = "goals"
+name = "GOALS"
+package = "goalslib"
+command = "goals"
+language = "python"
+status = "built"
+title = "Guidance, objectives, authorities, lines of effort and strategy: records, gaps and exports"
+aliases = []
+schemas = ["goals-authorities/1", "goals-authority/1", "goals-context/1", "goals-decision/1", "goals-document/1", "goals-line/1", "goals-objective/1"]
+[module.kinds]
+document = "DOC-[0-9]{4,}"
+objective = "OBJ-[0-9]{4,}"
+line = "LOE-[0-9]{4,}"
+authority = "AUT-[0-9]{4,}"
+decision = "DEC-[0-9]{4,}"
+
+[[module]]
+token = "loadout"
+name = "LOADOUT"
+package = "loadoutlib"
+command = "loadout"
+language = "python"
+status = "built"
+title = "Loops, operating instructions, actions, domain knowledge, objectives, utilities and tools: records, decisions and kits"
+aliases = []
+schemas = ["loadout-decision/1", "loadout-kit/1", "loadout-record/1"]
+[module.kinds]
+loop = "loop\\.[a-z0-9-]+@[0-9]+"
+sop = "sop\\.[a-z0-9-]+@[0-9]+"
+action = "action\\.[a-z0-9-]+@[0-9]+"
+role = "role\\.[a-z0-9-]+@[0-9]+"
+persona = "persona\\.[a-z0-9-]+@[0-9]+"
+skill = "skill\\.[a-z0-9-]+@[0-9]+"
+knowledge = "know\\.[a-z0-9-]+@[0-9]+"
+objective = "obj\\.[a-z0-9-]+@[0-9]+"
+utility = "util\\.[a-z0-9-]+@[0-9]+"
+tool = "tool\\.[a-z0-9-]+@[0-9]+"
+memory = "mem\\.[a-z0-9-]+@[0-9]+"
+unknown = "unknown\\.[a-z0-9-]+@[0-9]+"
+
+[[module]]
+token = "detect"
+name = "DETECT"
+package = "detectlib"
+command = "detect"
+language = "python"
+status = "built"
+title = "Detection content as data: rules, example events, correlation definitions, requests and derived coverage"
+aliases = []
+schemas = ["detect-correlation/1", "detect-coverage/1", "detect-decision/1", "detect-fixture/1", "detect-request/1", "detect-rule/1"]
+[module.kinds]
+rule = "det\\.[a-z0-9-]+@[0-9]+"
+fixture = "fix\\.[a-z0-9-]+@[0-9]+"
+correlation = "corr\\.[a-z0-9-]+@[0-9]+"
+request = "DRQ-[0-9]{4,}"
+decision = "DEC-[0-9]{4,}"
+
+[[module]]
+token = "publish"
+name = "PUBLISH"
+package = "publishlib"
+command = "publish"
+language = "python"
+status = "built"
+title = "Product templates, analytic standards, products, feedback and decisions: records, checks and prints"
+aliases = []
+schemas = ["publish-decision/1", "publish-feedback-set/1", "publish-feedback/1", "publish-product/1", "publish-standard/1", "publish-template/1"]
+[module.kinds]
+template = "tpl\\.[a-z0-9-]+@[0-9]+"
+standard = "std\\.[a-z0-9-]+@[0-9]+"
+product = "PRD-[0-9]{4,}"
+feedback = "FBK-[0-9]{4,}"
+decision = "DEC-[0-9]{4,}"
+
+[[module]]
+token = "plans"
+name = "PLANS"
+package = "planslib"
+command = "plans"
+language = "python"
+status = "built"
+title = "Rank and link planned work and print a plan: records, gaps and a plan document"
+aliases = []
+schemas = ["plans-criteria/1", "plans-decision/1", "plans-item/1", "plans-outcome/1", "plans-plan/1"]
+[module.kinds]
+item = "PLN-[0-9]{4,}"
+criteria = "CRT-[0-9]{4,}"
+outcome = "OUT-[0-9]{4,}"
+decision = "DEC-[0-9]{4,}"
+
+[[module]]
+token = "dissect"
+name = "DISSECT"
+package = "dissectlib"
+command = "dissect"
+language = "python"
+status = "built"
+title = "File-analysis plans, a taxonomy and analysis records of what a person found: records only"
+aliases = []
+schemas = ["dissect-decision/1", "dissect-findings/1", "dissect-label/1", "dissect-plan/1", "dissect-record/1"]
+[module.kinds]
+plan = "fk\\.[a-z0-9-]+@[0-9]+"
+label = "[a-z]+\\.[a-z0-9-]+@[0-9]+"
+record = "ANL-[0-9]{4,}"
+decision = "DEC-[0-9]{4,}"
+
+[[module]]
+token = "eval"
+name = "EVAL"
+package = "evallib"
+command = "eval"
+language = "python"
+status = "built"
+title = "Effectiveness, Variances, Assessment, Ledger: how to score what was done against what was planned"
+aliases = []
+schemas = ["eval-ledger/1"]
+[module.kinds]
+row = "ROW-[a-z][a-z0-9]{1,15}-[A-Za-z0-9][A-Za-z0-9._:@-]*"
+measure-row = "MEAS-[a-z][a-z0-9]{1,15}-[A-Za-z0-9][A-Za-z0-9._:@-]*"
+objective = "OBJ-[a-z][a-z0-9]{1,15}-[A-Za-z0-9][A-Za-z0-9._:@-]*"
+found = "F-[0-9a-f]{8}"
+before = "B-[0-9a-f]{8}"
+word = "WORD-(item|measure|objective)-[a-z-]+"
+rule = "RULE-[0-9]{2}"
+
+[[module]]
+token = "path"
+name = "PATH"
+package = "pivot"
+command = "pivot"
+language = "typescript"
+status = "built"
+title = "Pivot Analysis & Traversal Hub: routes between the data you have and the answers you want"
+aliases = ["pivot"]
+schemas = []
+[module.kinds]
+inventory = ""
+pivot = ""
+playbook = ""
+
+[[module]]
+token = "case"
+name = "CASE"
+package = "research-workbench"
+command = ""
+language = "typescript"
+status = "built"
+title = "Case Analysis & Synthesis Environment: the workbench an analyst runs a case in"
+aliases = ["workbench", "research-workbench"]
+schemas = []
+[module.kinds]
+
+[[module]]
+token = "hub"
+name = "HUB"
+package = "hublib"
+command = "hub"
+language = "python"
+status = "built"
+title = "Human-agent Unified Broker: the shared contract, the registry and the phase-document code"
+aliases = ["hublib"]
+schemas = ["phase-decision/1", "phase-document/1", "phase-issue/1", "phase-outcome/1", "phase-proposal/1"]
+[module.kinds]
+
+[[module]]
+token = "notes"
+name = "HUB"
+package = "hublib"
+command = ""
+language = "python"
+status = "reference"
+title = "An invented reference phase for the conformance kit: turns taken proposals into notes; not a family module"
+aliases = []
+schemas = []
+[module.kinds]
+note = "NOTE-[0-9]{3,}"
+task = "TASK-[0-9]{3,}"
+word = "WORD-[a-z]+"
