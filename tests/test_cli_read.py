@@ -210,7 +210,7 @@ class Describe(unittest.TestCase):
                        "goals-context/1", "goals-authorities/1", "library-answer/1"):
             self.assertIn(schema, found["schemas"])
         self.assertEqual({c["name"] for c in found["commands"]}, {"describe", "catalogue", "get", "list", "gaps", "template",
-                                                                   "export", "authorities", "scenarios", "add", "approve", "reject"})
+                                                                   "export", "authorities", "check", "scenarios", "add", "approve", "reject"})
         self.assertEqual({c["name"]: c["action_effect"] for c in found["commands"] if c["action_effect"] == "changes"},
                          {"add": "changes", "approve": "changes", "reject": "changes"})
         self.assertEqual([t["name"] for t in found["tools"]], ["goals_describe", "goals_find", "goals_gaps", "goals_get", "goals_list"])

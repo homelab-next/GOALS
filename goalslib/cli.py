@@ -14,13 +14,13 @@ import os
 import sys
 import traceback
 
-from . import (catalogue, context, contract, decide, describe, export, intake, serve, snapshot, store, template)
+from . import (catalogue, checkcmd, context, contract, decide, describe, export, intake, serve, snapshot, store, template)
 from .canon import dumps
 from .model import TOKEN
 
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "examples")
 COMMANDS = ("describe", "catalogue", "get", "list", "gaps", "template", "add", "approve", "reject", "export", "authorities",
-            "scenarios")
+            "check", "scenarios")
 
 
 class Unreadable(Exception):
@@ -79,8 +79,12 @@ def parser():
             dec.add_argument("--reason", help="why (required: a reject without one is refused)")
     exp = sub.add_parser("export", parents=[common, asof], help="print goals-context/1 for a library")
     exp.add_argument("--for", dest="target", required=True, metavar="TOKEN")
+    exp.add_argument("--document", action="store_true", help="print the goals-context/1 document alone, not the answer")
     aut = sub.add_parser("authorities", parents=[common, snaps, asof], help="print goals-authorities/1")
     aut.add_argument("--for", dest="target", metavar="TOKEN")
+    aut.add_argument("--document", action="store_true", help="print the goals-authorities/1 document alone, not the answer")
+    sub.add_parser("check", parents=[common, snaps, asof],
+                   help="the independent checker over the data folder: exit 0 clean, 3 notes, 1 a problem, 2 unreadable")
     return top
 
 
@@ -181,6 +185,9 @@ def main(argv=None):
             for note in library.folder_notes() + extra:
                 print(f"goals: note: {note}", file=sys.stderr)
             return 3 if incomplete or overlay.problem else 0
+        if command == "check":
+            document, code = checkcmd.run(library.store.root, list(args.catalogue), as_of, private)
+            return _print(document, code, as_json)
         snaps = snapshot.load(getattr(args, "catalogue", []) or [])
         overlay.add_snapshots(snaps)
         if command in ("add", "approve", "reject"):
@@ -199,6 +206,9 @@ def main(argv=None):
                 document = contract.failure(command, refusal.code, str(refusal), private=library.private)
                 incomplete = False
             code = contract.exit_of(document, incomplete)
+            if getattr(args, "document", False) and document["ok"]:
+                _emit(dumps(document["data"]))
+                return code
         else:
             arguments = {"id": getattr(args, "id", None), "section": getattr(args, "section", None),
                          "kind": getattr(args, "kind", None), "level": getattr(args, "level", None),

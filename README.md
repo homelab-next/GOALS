@@ -44,6 +44,8 @@ goals approve OBJ-0002 --by "Reviewer Two" --date 2026-03-12   # a dry run
 goals reject OBJ-0002 --by "Reviewer Two" --date 2026-03-12 --reason "Too broad." --json
 goals reject OBJ-0002 --by "Reviewer Two" --date 2026-03-12   # exit 1: a reject needs a reason
 goals export --for strat2task --as-of 2026-06-01 --json
+goals export --for strat2task --as-of 2026-06-01 --document   # the goals-context/1 document alone
+goals check --as-of 2026-06-01   # the independent checker over the data folder: exit 0 clean, 3 notes, 1 a problem
 goals authorities --for clear --as-of 2026-06-01
 goals authorities --as-of 2026-06-01 --json
 goals get DOC-9999   # exit 2: an unknown ID, with the nearest valid IDs
