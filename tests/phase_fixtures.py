@@ -21,7 +21,7 @@ BASE = REPO / "goalslib" / "data" / "phase-examples"
 UP1, UP2 = BASE / "upstream" / "S2T_20261210T090000Z.md", BASE / "upstream" / "S2T_20261217T090000Z.md"
 TD, T1, T2 = "2026-12-11T09:00:00Z", "2026-12-12T09:00:00Z", "2026-12-18T09:00:00Z"
 CASE = "C-EXAMPLE"
-REVISION = 3          # the revision of part 17 the vendored spine follows
+REVISION = 4          # the revision of part 17 the vendored spine follows
 # HUB (read only): a checkout beside this repository, or the one GOALS_HUB names. Its checker and its kit are held against this
 # library only where HUB follows the same revision of part 17: a HUB that has moved on judges a newer contract.
 HUB = Path(os.environ.get("GOALS_HUB") or REPO.parent / "HUB")
@@ -99,12 +99,14 @@ def owner_text(folder):
     return out
 
 
-def learn_document(folder, goal, made_at="2026-12-16T09:00:00Z"):
-    """A LEARN-shaped phase document with one lesson addressed to goals (it names a goal), one to another module."""
+def learn_document(folder, goal, made_at="2026-12-16T09:00:00Z", before_revision_4=False):
+    """A LEARN-shaped phase document with one lesson addressed to goals (it names a goal), one to another module. The module an item is
+    addressed to is its key `for` (revision 4); `before_revision_4` makes the document as it was before, with a shown label `For`."""
+    def addressed(token):
+        return {"shown": [{"label": "For", "text": token}]} if before_revision_4 else {"for_": token}
     items = [phasedoc.new_item("PRP-0001", "proposal", f"Reword {goal} so that it says which workstation groups it covers.", carried=True,
-                               detail="addressed_to:goals prop-goal", shown=[{"label": "For", "text": "goals"}]),
-             phasedoc.new_item("PRP-0002", "proposal", "Add the second approver to the weekly check.", carried=True,
-                               detail="addressed_to:plans prop-approver", shown=[{"label": "For", "text": "plans"}])]
+                               **addressed("goals")),
+             phasedoc.new_item("PRP-0002", "proposal", "Add the second approver to the weekly check.", carried=True, **addressed("plans"))]
     data = {"library": "learn", "version": "0.1.0", "case": CASE, "made_at": made_at, "headline": "Two proposals; one is for goals.",
             "built_from": [], "revised_from": None, "items": items, "assumptions": [], "gaps": [], "changes": [], "proposed": [],
             "asked": [], "answers": [], "read": [], "unused": [], "suggested_timing": []}
@@ -143,11 +145,12 @@ def ledger(folder, item, score="partly", name="ledger.toml", row=None, key=None)
 
 
 def chain_document(folder, objectives=2, effects_each=1, name="S2T_20261210T090000Z.md", made_at="2026-12-10T09:00:00Z", measure=True,
-                   statement=None, retired=(), proposed=(), target=1, without_measure=()):
+                   statement=None, retired=(), proposed=(), target=1, without_measure=(), no_kind=(), task_state=None, task_concerns=None):
     """A Strat2Task-shaped phase document made with the vendored spine, in the shape Strat2Task's real one has (revision 3, read from
     its shipped example): objectives `O-nn` under the strategy, effects `E-nn` under their objective and the strategy (`under`, with
-    `group` the nearest) with `concerns` and a `measure` of kind moe, a task under each effect, one legend item. A record no
-    person confirmed is in state `proposed`. `statement(id)` says an effect's words."""
+    `group` the nearest) with `concerns` and a `measure` of kind moe, a task under each effect (`T-nn`, concerning `hunt:T<1000+n>.001`;
+    `task_state` and `task_concerns` say another state or other concerns by task ID), one legend item. A record no person confirmed is
+    in state `proposed`. `statement(id)` says an effect's words; `no_kind` names effects whose measure has a null kind."""
     items, n_eff = [phasedoc.new_item("S-01", "strategy", "A strategy.", carried=True)], 0
     for o in range(1, objectives + 1):
         oid = f"O-{o:02d}"
@@ -157,14 +160,16 @@ def chain_document(folder, objectives=2, effects_each=1, name="S2T_20261210T0900
             n_eff += 1
             eid = f"E-{n_eff:02d}"
             said = statement(eid) if statement else f"Effect {n_eff} holds on every workstation."
-            row = {"id": f"measure-{n_eff}", "kind": "moe", "indicator": "count at the weekly check", "target": target,
+            row = {"id": f"measure-{n_eff}", "kind": None if eid in no_kind else "moe", "indicator": "count at the weekly check", "target": target,
                    "target_in_words": None}
             state = "retired" if eid in retired else "proposed" if eid in proposed else "current"
             items.append(phasedoc.new_item(eid, "effect", said, state=state, carried=True, group=oid, under=[oid, "S-01"],
                                            concerns=[f"hunt:T{1000 + n_eff}.001", "workstations"],
                                            measure=row if measure and eid not in without_measure else None))
-            items.append(phasedoc.new_item(f"T-{n_eff:02d}", "task", f"Do the work of effect {n_eff}.", carried=True, group=eid,
-                                           under=[eid, oid, "S-01"], concerns=[f"hunt:T{1000 + n_eff}.001"],
+            tid = f"T-{n_eff:02d}"
+            items.append(phasedoc.new_item(tid, "task", f"Do the work of effect {n_eff}.", carried=True, group=eid,
+                                           state=(task_state or {}).get(tid, "current"), under=[eid, oid, "S-01"],
+                                           concerns=(task_concerns or {}).get(tid, [f"hunt:T{1000 + n_eff}.001"]),
                                            shown=[{"label": "Role", "text": "Threat Analysis"}]))
     data = {"library": "s2t", "version": "0.1.0", "case": CASE, "made_at": made_at, "headline": "A chain.", "built_from": [],
             "revised_from": None, "items": items, "assumptions": [], "gaps": [], "changes": [], "proposed": [], "asked": [], "answers": [],

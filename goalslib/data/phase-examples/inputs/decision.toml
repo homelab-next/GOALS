@@ -8,4 +8,4 @@ reason = "The owner moved this goal to a later period."
 [about]
 library = "goals"
 item = "GOAL-LOE-0002-E-02"
-item_sha256 = "243dda7669ec40de4fed1fd13bc87c978185e07ed61e379f6a48c9df52c46f35"
+item_sha256 = "9e4c26ee431970210baf3373e12cc65e664d7e345be4730e7963f4209ec561df"

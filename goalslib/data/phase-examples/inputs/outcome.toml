@@ -8,7 +8,7 @@ made_at = "2026-12-15T10:00:00Z"
 [item]
 library = "goals"
 id = "GOAL-LOE-0001-E-01"
-sha256 = "ce138f7da816a620b20d90d8632ec5c6190dc713280991f1a39d8560ee1c8c38"
+sha256 = "33f3fe56c617f9e84a1f6c4ac69d7780d4732f7dd251659666d2d9bd8d60860d"
 
 [[values]]
 measure = "unexplained-scheduled-tasks"

@@ -37,6 +37,7 @@ LEDGER_SCHEMA = "eval-ledger/1"
 LINE_ID = re.compile(r"LOE-[0-9]{4,}")
 AUTHORITY_ID = re.compile(r"AUT-[0-9]{4,}")
 CHAIN_ID = re.compile(r"[OE]-[0-9]{2,}")
+TASK_ID = re.compile(r"T-[0-9]{2,}")
 GOAL_ID = re.compile(r"GOAL-(LOE-[0-9]{4,})-([OE]-[0-9]{2,})")
 DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 TEXT = 400
@@ -100,8 +101,25 @@ class Ctx:
 # ---------------------------------------------------------------- reading what was handed in
 
 def concern_ok(entry):
-    """What a `concerns` entry may be (17.3): a `<library>:<id>` reference or a plain word, one token."""
-    return PLAIN.fullmatch(entry) is not None and (":" not in entry or re.fullmatch(r"[a-z][a-z0-9]{1,15}:.+", entry) is not None)
+    """What a `concerns` entry may be (17.3, D12): one token, either `<token>:<id>` (split at the FIRST colon: an ID may hold colons)
+    or a subject word of letters, digits and hyphens."""
+    return PLAIN.fullmatch(entry) is not None and (phasedoc.CONCERN_WORD.fullmatch(entry) is not None
+                                                   or phasedoc.CONCERN_REF.fullmatch(entry) is not None)
+
+
+def concerns_of(item, doc, ctx):
+    """(the entries an item of the chain concerns that are well formed, sorted; how many were not)."""
+    said = [ctx.text(c, doc.name, 100) for c in item.get("concerns") if isinstance(c, str)] if isinstance(item.get("concerns"), list) else []
+    return sorted({c for c in said if concern_ok(c)}), len({c for c in said if c and not concern_ok(c)})
+
+
+def measure_of(item):
+    """(the measure of an effect as a goal may carry it, whether the effect's measure has no kind): only a `moe` is a measure for a goal;
+    a measure whose `kind` is null says neither performance nor effectiveness, so it is no measure for a goal (C6, D12)."""
+    measure = item.get("measure")
+    if not isinstance(measure, dict):
+        return None, False
+    return (measure if measure.get("kind") == "moe" else None), measure.get("kind") is None
 
 
 class Effect:
@@ -113,22 +131,51 @@ class Effect:
         self.statement = ctx.text(item.get("text"), doc.name)
         under = item.get("under") if isinstance(item.get("under"), list) else []
         self.parents = sorted({p for p in under if isinstance(p, str) and CHAIN_ID.fullmatch(p)})
-        said = [ctx.text(c, doc.name, 100) for c in item.get("concerns") if isinstance(c, str)] if isinstance(item.get("concerns"), list) else []
-        self.concerns = sorted({c for c in said if concern_ok(c)})
-        self.bad_concerns = len({c for c in said if c and not concern_ok(c)})
-        measure = item.get("measure")
-        self.measure = measure if isinstance(measure, dict) and measure.get("kind") == "moe" else None
+        self.concerns, self.bad_concerns = concerns_of(item, doc, ctx)
+        self.measure, self.no_kind = measure_of(item)
+        self.tasks = []                  # the tasks under it, set by the chain
+
+    def relied(self):
+        """The tasks under this effect that a goal may rely on: those a person has confirmed (`current`). A `proposed` task is not
+        relied on; a `retired` one is left out."""
+        return sorted((t for t in self.tasks if t.state == "current"), key=lambda t: t.id)
+
+    def goal_concerns(self):
+        """What a goal on this effect concerns: the effect's own entries and those of every task relied on, one sorted list."""
+        return sorted({*self.concerns, *(c for t in self.relied() for c in t.concerns)})
+
+
+class Task:
+    """A task of the Strat2Task document: only what it concerns, and where it stands, is read here (its role is the Strat2Task
+    document's own, for a later module that is handed that document too)."""
+
+    def __init__(self, item, doc, ctx):
+        self.id, self.state = item["id"], item.get("state")
+        self.concerns, self.bad_concerns = concerns_of(item, doc, ctx)
+        under = [item.get("group"), *(item.get("under") if isinstance(item.get("under"), list) else [])]
+        self.parents = sorted({p for p in under if isinstance(p, str) and CHAIN_ID.fullmatch(p)})
 
 
 class Chain:
     """The Strat2Task document used: the newest one handed in."""
 
     def __init__(self, inp, ctx):
-        self.input, self.items = inp, {}
+        self.input, self.items, self.tasks = inp, {}, {}
         for item in inp.value.get("items", []):
-            if isinstance(item, dict) and isinstance(item.get("id"), str) and item.get("kind") in ("objective", "effect") \
-                    and isinstance(item.get("text"), str) and CHAIN_ID.fullmatch(item["id"]):
-                self.items[item["id"]] = Effect(item, inp, ctx)
+            if isinstance(item, dict) and isinstance(item.get("id"), str) and item.get("kind") in ("objective", "effect", "task") \
+                    and isinstance(item.get("text"), str):
+                if item["kind"] == "task" and TASK_ID.fullmatch(item["id"]):
+                    self.tasks[item["id"]] = Task(item, inp, ctx)
+                elif item["kind"] != "task" and CHAIN_ID.fullmatch(item["id"]):
+                    self.items[item["id"]] = Effect(item, inp, ctx)
+        for task in self.tasks.values():
+            for parent in task.parents:
+                if parent in self.items and self.items[parent].kind == "effect":
+                    self.items[parent].tasks.append(task)
+
+    def proposed_tasks(self):
+        """The IDs of the tasks no person has confirmed: what they concern is not relied on."""
+        return sorted(i for i, t in self.tasks.items() if t.state == "proposed")
 
     def proposed(self):
         """The IDs of the objectives and effects no person has confirmed: nothing rests on them."""
@@ -214,6 +261,7 @@ class Held:
         self.decisions, self.lessons, self.issues = [], [], []
         self.outcomes, self.ledgers = [], []
         self.snaps = {}
+        self._folders()
         self._own()
         self._chain()
         self._lines()
@@ -223,6 +271,24 @@ class Held:
         self._learn()
         self._other()
         self._snapshots()
+
+    # -- a record inside a folder is rested on by the folder's hash and its own (`member`, D8)
+    def _folders(self):
+        self.folder_of = {}
+        for top in self.loaded.items:
+            if top.kind == "folder":
+                for child in top.children:
+                    if child.sha256:
+                        self.folder_of.setdefault(child.sha256, top.sha256)
+        self.top = {i.sha256 for i in self.loaded.items if i.sha256}
+
+    def rest(self, inp, ident):
+        """(the input an item rests on, the ID, the member): for a record inside a folder, the folder's hash and the record's hash;
+        for any other input its own hash and no member. An input that was also handed in by itself is rested on by itself."""
+        folder = self.folder_of.get(inp.sha256)
+        if folder is None or inp.sha256 in self.top:
+            return (inp.sha256, ident, "")
+        return (folder, ident, inp.sha256)
 
     # -- its own earlier document
     def _own(self):
@@ -353,10 +419,11 @@ class Held:
     def _learn(self):
         found = [i for i in self.loaded._all() if i.kind == "document" and library_of(i.value.get("library")) == LEARN]
         for inp in sorted(found, key=lambda i: (i.value.get("made_at") or "", i.sha256)):
-            for item in inp.value.get("items", []):
-                if not (isinstance(item, dict) and isinstance(item.get("id"), str)):
-                    continue
-                if shown_of(item).get("For") == TOKEN and item.get("state") != "retired":
+            items = [i for i in inp.value.get("items", []) if isinstance(i, dict) and isinstance(i.get("id"), str)]
+            predates = not any("for" in i for i in items)         # a document before revision 4: the module is a shown label `For`
+            for item in items:
+                to = shown_of(item).get("For") if predates else item.get("for")
+                if library_of(to) == TOKEN and item.get("state") != "retired":
                     self.lessons.append((inp, item))
 
     # -- an EVAL ledger and other records: read, and they edit nothing
@@ -398,8 +465,9 @@ def success_text(measure):
     return f"{measure['indicator']}: {stamp_target(measure)}"
 
 
-def rests_rows(pairs):
-    return [{"input": a, "id": b} for a, b in sorted(set(pairs), key=lambda p: (p[1], p[0]))]
+def rests_rows(rows):
+    """The `rests_on` rows of (input, id, member) triples, sorted; `member` is "" where the input is not a folder."""
+    return [{"input": a, "id": b, **({"member": m} if m else {})} for a, b, m in sorted(set(rows), key=lambda p: (p[1], p[0], p[2]))]
 
 
 def shown_of(item):
@@ -419,15 +487,16 @@ def make_item(ident, kind, text, rests, state="current", group=None, shown=(), m
     return item
 
 
-def merged(new_rows, old_item, handed):
+def merged(new_rows, old_item, handed, gone=()):
     """The rows an item rests on: those found now, and those of the earlier item whose input was not handed in again (the same
-    row of the same item is allowed: not handed in is not taken back)."""
+    row of the same item is allowed: not handed in is not taken back). `gone`: IDs the chain now holds in a state a goal no longer
+    rests on (a retired task): their old rows are not carried."""
     rows = {tuple(r) for r in new_rows}
-    have = {i for _, i in rows}
+    have = {r[1] for r in rows}
     for row in (old_item or {}).get("rests_on", []):
-        if row["input"] not in handed and row["id"] not in have:
-            rows.add((row["input"], row["id"]))
-    return sorted(rows, key=lambda p: (p[1], p[0]))
+        if row["input"] not in handed and row["id"] not in have and row["id"] not in gone:
+            rows.add((row["input"], row["id"], row.get("member", "")))
+    return sorted(rows, key=lambda p: (p[1], p[0], p[2]))
 
 
 def effective_period(held, own=None):
@@ -455,11 +524,12 @@ def goal_item(gid, line_id, effect, period, decides, rests, state="current"):
     text, cut = one_line(text, TEXT)
     if cut:
         text = text[:TEXT - 3] + "..."
-    shown = [("Period", period or NO_PERIOD), ("Rests on", ", ".join([effect.id, *[p for p in effect.parents]])),
+    rests_on = ", ".join([effect.id, *effect.parents]) + (f"; tasks {', '.join(t.id for t in effect.relied())}" if effect.relied() else "")
+    shown = [("Period", period or NO_PERIOD), ("Rests on", rests_on),
              ("Decides", decides),
              ("Success", success_text(effect.measure) if effect.measure else "")]
     return make_item(gid, GOAL, text, rests, state=state, group=line_id, shown=shown, measure=effect.measure,
-                     concerns=sorted(effect.concerns), under=[line_id])
+                     concerns=effect.goal_concerns(), under=[line_id])
 
 
 
@@ -502,6 +572,18 @@ class Run:
 
     def up_cause(self, ident):
         return {"kind": "upstream-item", "input": self.chain.input.sha256, "id": ident, "name": self.chain.input.name}
+
+    def upstream_id(self, was, effect):
+        """The item of the chain a change of a goal is cited to: the effect, unless the effect itself reads as it did (its words and its
+        measure) and only its tasks differ: then the first task relied on now or before whose reliance or whose concerns moved."""
+        if was is None or effect.statement not in was["text"] or was.get("measure") != effect.measure:
+            return effect.id
+        before = {r["id"] for r in was["rests_on"]}
+        differ = set(effect.goal_concerns()) ^ set(was.get("concerns", []))
+        for t in sorted((t for t in self.chain.tasks.values() if effect.id in t.parents), key=lambda t: t.id):
+            if (t.id in before) != (t in effect.relied()) or (differ & set(t.concerns) and differ.isdisjoint(effect.concerns)):
+                return t.id
+        return effect.id
 
     def given(self, item, cause):
         if not self.first and cause is not None:
@@ -626,7 +708,7 @@ class Run:
 
     def line_of_record(self, line):
         period, pcause = self.period_for(line, line.id)
-        rows = [(line.input.sha256, line.id)]
+        rows = [self.held.rest(line.input, line.id)]
 
         def make(period=period):
             return line_item(line, period, merged(rows, self.final.get(line.id), self.handed))
@@ -672,13 +754,14 @@ class Run:
             decides, covering = decides_of(self.held, gid, line.id, e.id, e.parents)
             ignoring = [a for a in self.held.authorities.values() if a.covers(gid, line.id, e.id, e.parents)]
             dcause = self.rec_cause(sorted(ignoring, key=lambda a: a.id)[0].input, sorted(ignoring, key=lambda a: a.id)[0].id) if ignoring else None
-            rows = [(chain.input.sha256, e.id), *[(chain.input.sha256, p) for p in e.parents if p in chain.items],
-                    (line.input.sha256, line.id)]
+            rows = [self.held.rest(chain.input, e.id), *[self.held.rest(chain.input, p) for p in e.parents if p in chain.items],
+                    *[self.held.rest(chain.input, t.id) for t in e.relied()], self.held.rest(line.input, line.id)]
+            gone = set(chain.tasks)
 
-            def make(period=period, decides=decides, gid=gid, e=e, rows=rows):
-                return goal_item(gid, line.id, e, period, decides, merged(rows, self.final.get(gid), self.handed))
+            def make(period=period, decides=decides, gid=gid, e=e, rows=rows, gone=gone):
+                return goal_item(gid, line.id, e, period, decides, merged(rows, self.final.get(gid), self.handed, gone))
             self.made.add(gid)
-            self.settle(gid, make, self.rec_cause(line.input, line.id), self.up_cause(e.id),
+            self.settle(gid, make, self.rec_cause(line.input, line.id), self.up_cause(self.upstream_id(was, e)),
                         [("period", pcause, old_choice(was, "Period")), ("decides", dcause, shown_of(was).get("Decides") if was else None)])
         if trouble:
             self.line_gaps[line.id] = trouble
@@ -693,7 +776,7 @@ class Run:
             top[0] += 1
             return ident
         for _, text, inp, rec, match in held.line_proposals:
-            rest = (match.source.sha256, match.id)
+            rest = held.rest(match.source, match.id)
             wanted = rec["becomes"].get("id")
             same = [i for i in self.final.values() if i["kind"] == LINE and match.id in [r["id"] for r in i["rests_on"]]]
             ident = wanted or (same[0]["id"] if same else next_id())
@@ -771,11 +854,13 @@ class Run:
                 self.made.add(gid)
                 period = old_choice(was, "Period")
                 decides = shown_of(was).get("Decides", NONE_COVERS)
-                rows = [(chain.input.sha256, effect.id), *[(chain.input.sha256, p) for p in effect.parents if p in chain.items]]
+                rows = [self.held.rest(chain.input, effect.id), *[self.held.rest(chain.input, p) for p in effect.parents if p in chain.items],
+                        *[self.held.rest(chain.input, t.id) for t in effect.relied()]]
+                gone = set(chain.tasks)
 
-                def make(gid=gid, was=was, effect=effect, rows=rows, period=period, decides=decides, lid=lid):
-                    return goal_item(gid, lid, effect, period, decides, merged(rows, was, self.handed))
-                self.settle(gid, make, None, self.up_cause(effect.id), [])
+                def make(gid=gid, was=was, effect=effect, rows=rows, period=period, decides=decides, lid=lid, gone=gone):
+                    return goal_item(gid, lid, effect, period, decides, merged(rows, was, self.handed, gone))
+                self.settle(gid, make, None, self.up_cause(self.upstream_id(was, effect)), [])
 
     def ask_retire(self, gid, eid):
         row = f"P-RET-{gid}"
@@ -808,7 +893,7 @@ class Run:
             said = "; ".join(f"{e['gate']} {e['scope']}" for e in a.mine())
             text = f"{a.role} may decide: {said}"
             valid = f"{a.valid_from or 'any time'} to {a.valid_until or 'no end'}" + (f", {window}" if window else "")
-            rows = [(a.input.sha256, aid)]
+            rows = [self.held.rest(a.input, aid)]
 
             def make(a=a, text=text, valid=valid, rows=rows):
                 return make_item(aid, AUTHORITY, self.ctx.text(text, a.input.name), merged(rows, self.final.get(aid), self.handed),
@@ -935,7 +1020,15 @@ def gaps_of(run):
         if none:
             ctx.gap("GAP-no-cover", f"{plural(len(none), 'goal')} no authority covers: {some(none)}.",
                     "give an authority an entry for goals that names the goal, its line or its chain item", "person")
-    nomeasure = [g["id"] for g in goals if g.get("measure") is None]
+    def unkinded(goal):
+        effect = chain.items.get(effect_of(goal)) if chain is not None else None
+        return goal.get("measure") is None and effect is not None and effect.no_kind
+    nokind = [g["id"] for g in goals if unkinded(g)]
+    if nokind:
+        ctx.gap("GAP-measure-kind", f"{plural(len(nokind), 'goal')} rest on an effect whose measure does not say whether it measures performance or "
+                f"effectiveness, so it is no measure for a goal: {some(nokind)}.",
+                "state the kind of the measure in Strat2Task: `moe` for an effect", UPSTREAM)
+    nomeasure = [g["id"] for g in goals if g.get("measure") is None and g["id"] not in nokind]
     if nomeasure:
         ctx.gap("GAP-no-measure", f"{plural(len(nomeasure), 'goal')} rest on an effect with no measure of effectiveness, so nothing can "
                 f"show they were reached: {some(nomeasure)}.", "state a measure of effectiveness for the effect, in Strat2Task", UPSTREAM)
@@ -983,10 +1076,17 @@ def assumptions_of(run):
     lines = [i for i in final.values() if i["kind"] == LINE and i["state"] != "retired"]
     if lines and not any(old_choice(i, "Period") for i in lines):
         ctx.assume("ASM-period", "no period was given: the goals are stated for the period, undated.", "the period the goals are for")
-    bad = sum(e.bad_concerns for e in held.chain.items.values()) if held.chain is not None else 0
+    chain = held.chain
+    bad = (sum(e.bad_concerns for e in chain.items.values()) + sum(t.bad_concerns for t in chain.tasks.values() if t.state == "current")) \
+        if chain is not None else 0
     if bad:
-        ctx.assume("ASM-concerns-dropped", f"{plural(bad, 'entry', 'entries')} of what the chain items concern ha{'s' if bad == 1 else 've'} neither the "
-                   "shape <library>:<id> nor a plain word and was left out of the goals.", "what those items concern")
+        ctx.assume("ASM-concerns-dropped", f"{plural(bad, 'entry', 'entries')} of what the chain items and tasks concern ha{'s' if bad == 1 else 've'} not "
+                   "one token (<token>:<id>, or a word of letters, digits and hyphens) and was left out of the goals.", "what those items concern")
+    tasks = chain.proposed_tasks() if chain is not None else []
+    if tasks:
+        ctx.assume("ASM-task-proposed", f"{plural(len(tasks), 'task')} of the Strat2Task document {'is' if len(tasks) == 1 else 'are'} proposed, which no "
+                   f"person has confirmed, so what {'it' if len(tasks) == 1 else 'they'} concern{'s' if len(tasks) == 1 else ''} is not relied on "
+                   f"in the goals: {some(tasks)}.", "a person's confirmation of each task in Strat2Task")
     waiting = held.chain.proposed() if held.chain is not None else []
     if waiting:
         ctx.assume("ASM-upstream-proposed", f"{plural(len(waiting), 'item')} of the Strat2Task document {'is' if len(waiting) == 1 else 'are'} proposed, "

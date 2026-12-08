@@ -65,7 +65,8 @@ class Goals(Case):
         data, _, _ = make([chain, self.lines, self.auth], period="Q1")
         self.assertEqual([g["id"] for g in goals(data)], ["GOAL-LOE-0001-E-01", "GOAL-LOE-0001-E-02"])
         for g in goals(data):
-            self.assertEqual([r["id"] for r in g["rests_on"]], ["E-01" if g["id"].endswith("E-01") else "E-02", "LOE-0001", "O-01"])
+            self.assertEqual([r["id"] for r in g["rests_on"]], ["E-01" if g["id"].endswith("E-01") else "E-02", "LOE-0001", "O-01",
+                                                               "T-01" if g["id"].endswith("E-01") else "T-02"])
 
     def test_a_goal_rests_on_its_effect_its_objective_and_its_line_and_sits_on_the_line(self):
         data, _, _ = make(self.paths, period=fx.PERIOD)
@@ -98,9 +99,11 @@ class Goals(Case):
         up = {i["id"]: i for i in upstream(self.up)["items"]}
         for gid, eid, line in (("GOAL-LOE-0001-E-01", "E-01", "LOE-0001"), ("GOAL-LOE-0002-E-02", "E-02", "LOE-0002")):
             goal = by_id(data)[gid]
-            self.assertEqual(goal["concerns"], sorted(up[eid]["concerns"]))
+            tasks = [t for t in up.values() if t["kind"] == "task" and eid in t["under"] and t["state"] == "current"]
+            self.assertEqual(goal["concerns"], sorted({*up[eid]["concerns"], *(c for t in tasks for c in t["concerns"])}))
             self.assertEqual((goal["under"], goal["group"]), ([line], line))
-        self.assertEqual(by_id(data)["GOAL-LOE-0001-E-01"]["concerns"], ["hunt:T1053.005", "scheduled-tasks"])
+        self.assertEqual(by_id(data)["GOAL-LOE-0001-E-01"]["concerns"], ["clear:T1053.005", "hunt:T1053.005", "scheduled-tasks"])
+        self.assertEqual(by_id(data)["GOAL-LOE-0002-E-02"]["concerns"], ["harden:M1018", "hunt:T1003.001"])
 
     def test_nothing_a_neighbour_needs_is_in_detail_and_no_concerns_label_is_shown(self):
         data, _, _ = make(self.paths, period=fx.PERIOD)
@@ -128,7 +131,7 @@ class Goals(Case):
         goal = by_id(data)["GOAL-LOE-0001-E-01"]
         self.assertEqual([r["label"] for r in goal["shown"]], ["Period", "Rests on", "Decides", "Success"])
         self.assertEqual(shown(goal)["Period"], fx.PERIOD)
-        self.assertEqual(shown(goal)["Rests on"], "E-01, O-01")
+        self.assertEqual(shown(goal)["Rests on"], "E-01, O-01; tasks T-01, T-02, T-05")
 
     def test_decides_gives_the_roles_an_authority_gives_or_says_no_authority_covers_it(self):
         data, _, _ = make(self.paths, period=fx.PERIOD)
@@ -345,6 +348,125 @@ class OwnersText(Case):
         self.assertIn("other.toml", {r["name"] for r in data["unused"]})
 
 
+class TasksUnderTheEffect(Case):
+    """The seam PLANS found: a goal's `concerns` is the effect's own and those of every task under the effect that is `current`."""
+
+    def one_line(self, **kw):
+        chain = self.chain(objectives=1, effects_each=1, **kw)
+        fx.write(self.lines, "LOE-0001.json", fx.line_record(1, "One", ["O-01"], "Done."))
+        (self.lines / "LOE-0002.json").unlink(missing_ok=True)
+        data, _, _ = make([chain, self.lines, self.auth], period="Q1")
+        return chain, data, by_id(data)["GOAL-LOE-0001-E-01"]
+
+    def test_the_concerns_are_the_sorted_union_of_the_effects_and_its_current_tasks(self):
+        _, _, goal = self.one_line(task_concerns={"T-01": ["clear:T1053.005", "hunt:T1001.001", "reporting"]})
+        self.assertEqual(goal["concerns"], ["clear:T1053.005", "hunt:T1001.001", "reporting", "workstations"])
+        self.assertEqual([r["id"] for r in goal["rests_on"] if r["id"].startswith("T-")], ["T-01"])
+
+    def test_a_proposed_task_is_not_relied_on_and_an_assumption_says_so_and_a_retired_task_is_left_out(self):
+        for state in ("proposed", "retired"):
+            with self.subTest(state):
+                _, data, goal = self.one_line(task_state={"T-01": state}, task_concerns={"T-01": ["clear:T1053.005"]})
+                self.assertEqual(goal["concerns"], ["hunt:T1001.001", "workstations"])
+                self.assertEqual([r["id"] for r in goal["rests_on"] if r["id"].startswith("T-")], [])
+                self.assertEqual("ASM-task-proposed" in {a["id"] for a in data["assumptions"]}, state == "proposed")
+                self.assertNotIn("tasks", shown(goal)["Rests on"])
+
+    def test_the_assumption_for_a_proposed_task_names_it_and_says_what_closes_it(self):
+        _, data, _ = self.one_line(task_state={"T-01": "proposed"})
+        row = next(a for a in data["assumptions"] if a["id"] == "ASM-task-proposed")
+        self.assertIn("T-01", row["text"])
+        self.assertIn("not relied on", row["text"])
+
+    def test_a_task_that_concerns_something_new_changes_the_goal_and_the_cause_is_the_task(self):
+        chain, first, goal = self.one_line()
+        old = fx.write(self.dir / "docs", "GOALS_20261212T090000Z.md", phasedoc.render(phasedoc.prepare(first)[0]))
+        newer = self.chain(objectives=1, effects_each=1, name="S2T_20261217T090000Z.md", made_at="2026-12-17T09:00:00Z",
+                           task_concerns={"T-01": ["clear:T1053.005"]})
+        data, _, _ = make([old, newer, self.lines, self.auth], made_at=fx.T2, period="Q1")
+        (change,) = data["changes"]
+        self.assertEqual((change["item"], change["change"], change["cause"]["kind"], change["cause"]["id"]),
+                         ("GOAL-LOE-0001-E-01", "changed", "upstream-item", "T-01"))
+        self.assertEqual(by_id(data)["GOAL-LOE-0001-E-01"]["concerns"], ["clear:T1053.005", "hunt:T1001.001", "workstations"])
+
+    def test_the_concerns_are_one_token_each_split_at_the_first_colon_and_others_are_left_out_and_said(self):
+        _, data, goal = self.one_line(task_concerns={"T-01": ["clear:T1053.005:sub", "two words", "dotted.word", "under_score", "plain-word"]})
+        self.assertEqual(goal["concerns"], ["clear:T1053.005:sub", "hunt:T1001.001", "plain-word", "workstations"])
+        self.assertIn("ASM-concerns-dropped", {a["id"] for a in data["assumptions"]})
+        gone = next(a for a in data["assumptions"] if a["id"] == "ASM-concerns-dropped")
+        self.assertIn("3 entries", gone["text"])
+
+    def test_every_concern_passes_the_contracts_own_shape(self):
+        _, _, goal = self.one_line(task_concerns={"T-01": ["clear:T1053.005:sub", "plain-word"]})
+        for entry in goal["concerns"]:
+            self.assertTrue(phasedoc.CONCERN_WORD.fullmatch(entry) or phasedoc.CONCERN_REF.fullmatch(entry), entry)
+
+    def test_a_task_under_another_effect_adds_nothing_to_this_one(self):
+        chain = self.chain(objectives=1, effects_each=2, task_concerns={"T-02": ["clear:T9999"]})
+        fx.write(self.lines, "LOE-0001.json", fx.line_record(1, "One", ["O-01"], "Done."))
+        (self.lines / "LOE-0002.json").unlink()
+        data, _, _ = make([chain, self.lines, self.auth], period="Q1")
+        self.assertNotIn("clear:T9999", by_id(data)["GOAL-LOE-0001-E-01"]["concerns"])
+        self.assertIn("clear:T9999", by_id(data)["GOAL-LOE-0001-E-02"]["concerns"])
+
+    def test_the_goals_rest_on_the_tasks_so_a_later_module_can_read_each_tasks_own_concerns_and_role(self):
+        data, _, _ = make(self.paths, period=fx.PERIOD)
+        up = upstream(self.up)
+        tasks = {i["id"]: i for i in up["items"] if i["kind"] == "task"}
+        rows = {(r["input"], r["id"]) for r in by_id(data)["GOAL-LOE-0001-E-01"]["rests_on"]}
+        for tid in ("T-01", "T-02", "T-05"):
+            self.assertIn((up["sha256"], tid), rows)
+            self.assertIn("Role", {r["label"] for r in tasks[tid]["shown"]})
+        self.assertNotIn("detail", by_id(data)["GOAL-LOE-0001-E-01"])
+
+
+class Members(Case):
+    def test_a_record_in_a_folder_is_rested_on_by_the_folder_and_its_own_hash(self):
+        data, _, _ = make(self.paths, period=fx.PERIOD)
+        folders = {b["name"]: b["sha256"] for b in data["built_from"] if b["kind"] == "folder"}
+        loaded = phasedoc_inputs().read_all([self.lines, self.auth])
+        members = {c.sha256 for it in loaded.items for c in it.children}
+        line = next(r for r in by_id(data)["LOE-0001"]["rests_on"])
+        self.assertEqual((line["input"], line["id"]), (folders["lines"], "LOE-0001"))
+        self.assertIn(line["member"], members)
+        for item in (by_id(data)["AUT-0001"], by_id(data)["GOAL-LOE-0001-E-01"]):
+            for row in item["rests_on"]:
+                self.assertEqual("member" in row, row["id"].startswith(("LOE-", "AUT-")), row)
+
+    def test_a_record_handed_in_by_itself_has_no_member(self):
+        data, _, _ = make([self.up, self.lines / "LOE-0001.json", self.auth / "AUT-0001.json"], period=fx.PERIOD)
+        for item in data["items"]:
+            for row in item["rests_on"]:
+                self.assertNotIn("member", row)
+
+    def test_a_change_of_one_record_of_the_folder_moves_only_what_rests_on_it(self):
+        first, _, _ = make(self.paths, period=fx.PERIOD)
+        rec = json.loads((self.lines / "LOE-0001.json").read_text())
+        fx.write(self.lines, "LOE-0001.json", {**rec, "period": "the second quarter of 2027"})
+        again, _, _ = make(self.paths, period=fx.PERIOD)
+        line = lambda d, i: next(r for r in by_id(d)[i]["rests_on"] if r["id"].startswith("LOE-"))
+        self.assertNotEqual(line(first, "LOE-0001")["member"], line(again, "LOE-0001")["member"])
+        self.assertEqual(line(first, "LOE-0002")["member"], line(again, "LOE-0002")["member"])
+
+
+def phasedoc_inputs():
+    from goalslib.spine import inputs
+    return inputs
+
+
+class Measures(Case):
+    def test_a_measure_with_no_kind_is_no_measure_for_a_goal_and_a_gap_says_what_would_close_it(self):
+        chain = self.chain(objectives=2, effects_each=1, no_kind=("E-01",))
+        data, _, _ = make([chain, self.lines, self.auth], period="Q1")
+        goal = by_id(data)["GOAL-LOE-0001-E-01"]
+        self.assertNotIn("measure", goal)
+        gaps = {g["id"]: g for g in data["gaps"]}
+        self.assertIn("does not say whether it measures performance or effectiveness", gaps["GAP-measure-kind"]["text"])
+        self.assertIn("GOAL-LOE-0001-E-01", gaps["GAP-measure-kind"]["text"])
+        self.assertTrue(gaps["GAP-measure-kind"]["closes"])
+        self.assertNotIn("GAP-no-measure", gaps)                    # not also counted as an effect with no measure at all
+
+
 class Cycles(Case):
     def first(self, **kw):
         data, text, _ = make(self.paths, period=fx.PERIOD, **kw)
@@ -366,11 +488,19 @@ class Cycles(Case):
         self.assertEqual({i["id"]: i["sha256"] for i in data["items"]}, {i["id"]: i["sha256"] for i in first["items"]})
         self.assertEqual(data["revised_from"], {"name": old.name, "sha256": first["sha256"]})
 
-    def test_the_second_strat2task_document_with_a_task_retired_changes_no_goal(self):
+    def test_the_second_strat2task_document_with_a_task_retired_changes_the_one_goal_the_task_stood_under(self):
         first, old = self.first()
         data, _, code = make([old, fx.UP2], made_at=fx.T2)
-        self.assertEqual((code, data["changes"]), (0, []))
-        self.assertEqual({i["id"]: i["sha256"] for i in data["items"]}, {i["id"]: i["sha256"] for i in first["items"]})
+        self.assertEqual(code, 0)
+        (change,) = data["changes"]                                        # T-05 is retired: its concerns were also the effect's own
+        self.assertEqual((change["item"], change["change"], change["cause"]["kind"], change["cause"]["id"]),
+                         ("GOAL-LOE-0001-E-01", "changed", "upstream-item", "T-05"))
+        was, now = by_id(first)["GOAL-LOE-0001-E-01"], by_id(data)["GOAL-LOE-0001-E-01"]
+        self.assertEqual(now["concerns"], was["concerns"])
+        self.assertEqual([r["id"] for r in was["rests_on"] if r["id"].startswith("T-")], ["T-01", "T-02", "T-05"])
+        self.assertEqual([r["id"] for r in now["rests_on"] if r["id"].startswith("T-")], ["T-01", "T-02"])
+        self.assertEqual(shown(now)["Rests on"], "E-01, O-01; tasks T-01, T-02")
+        self.assertEqual(by_id(data)["GOAL-LOE-0002-E-02"]["sha256"], by_id(first)["GOAL-LOE-0002-E-02"]["sha256"])
         up2 = upstream(fx.UP2)["sha256"]
         self.assertTrue(all(any(r["input"] == up2 for r in g["rests_on"]) for g in goals(data)))     # re-pointed to the new document
 
@@ -539,6 +669,28 @@ class Lessons(Case):
         data, text, _ = make([self.old, learn], made_at=fx.T2)
         self.assertEqual([r for r in data["read"] if r["kind"] == "lesson"],
                          [{"kind": "lesson", "input": upstream(learn)["sha256"], "id": "PRP-0001", "effect": "nothing-to-change"}])
+
+    def test_a_lesson_is_addressed_by_the_key_for_and_a_shown_label_is_read_only_in_a_document_that_has_no_such_key(self):
+        learn = fx.learn_document(self.dir, "GOAL-LOE-0001-E-01")
+        self.assertEqual({i["id"]: i.get("for") for i in upstream(learn)["items"]}, {"PRP-0001": "goals", "PRP-0002": "plans"})
+        self.assertFalse(any("shown" in i for i in upstream(learn)["items"]))
+        data, _, _ = make([self.old, learn], made_at=fx.T2)
+        self.assertEqual([p["cause"]["id"] for p in data["proposed"]], ["PRP-0001"])
+        before = fx.learn_document(self.dir, "GOAL-LOE-0001-E-01", before_revision_4=True)
+        self.assertFalse(any("for" in i for i in upstream(before)["items"]))
+        data, _, _ = make([self.old, before], made_at=fx.T2)
+        self.assertEqual([p["cause"]["id"] for p in data["proposed"]], ["PRP-0001"])
+
+    def test_a_label_that_says_goals_is_not_read_where_the_key_for_says_another_module(self):
+        items = [phasedoc.new_item("PRP-0001", "proposal", "Reword GOAL-LOE-0001-E-01 so that it is clear.", carried=True, for_="plans",
+                                   shown=[{"label": "For", "text": "goals"}]),
+                 phasedoc.new_item("PRP-0002", "proposal", "Another note on GOAL-LOE-0001-E-01.", carried=True, for_="goals")]
+        doc = {"library": "learn", "version": "0.1.0", "case": fx.CASE, "made_at": "2026-12-16T09:00:00Z", "headline": "Two.", "built_from": [],
+               "revised_from": None, "items": items, "assumptions": [], "gaps": [], "changes": [], "proposed": [], "asked": [], "answers": [],
+               "read": [], "unused": [], "suggested_timing": []}
+        learn = fx.write(self.dir, "LEARN_20261216T090000Z.md", phasedoc.render(phasedoc.prepare(doc)[0]))
+        data, _, _ = make([self.old, learn], made_at=fx.T2)
+        self.assertEqual([p["cause"]["id"] for p in data["proposed"]], ["PRP-0002"])
 
     def test_a_lesson_that_names_no_goal_is_a_gap_for_a_person(self):
         learn = fx.learn_document(self.dir, "the first goal")
@@ -726,7 +878,7 @@ class Readable(Case):
 class Describe(unittest.TestCase):
     def test_it_says_which_revision_it_vendors_and_everything_17_7_asks(self):
         said = describe.build()
-        self.assertEqual(said["part17_revision"], 3)
+        self.assertEqual(said["part17_revision"], 4)
         phase_block = said["phase"]
         for key in ("inputs", "item_kinds", "id_shape", "same_thing", "catalogues", "siblings", "reference_content", "case_work", "complete_input"):
             self.assertIn(key, phase_block)

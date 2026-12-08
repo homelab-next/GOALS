@@ -54,12 +54,13 @@ class Shipped(unittest.TestCase):
         self.assertEqual([p["id"] for p in degraded["proposed"]], ["LOE-0002"])
         self.assertFalse(any(i["kind"] == "goal" for i in degraded["items"]))
 
-    def test_cycle_2_changes_almost_nothing_one_goal_retired_by_a_decision_and_one_lesson_waits(self):
+    def test_cycle_2_changes_two_goals_one_by_a_retired_task_and_one_retired_by_a_decision_and_one_lesson_waits(self):
         one, two = data_of(fx.BASE / "documents" / "GOALS_20261212T090000Z.md"), data_of(fx.BASE / "documents" / "GOALS_20261218T090000Z.md")
-        self.assertEqual([(c["item"], c["change"], c["cause"]["kind"]) for c in two["changes"]], [("GOAL-LOE-0002-E-02", "retired", "decision")])
+        self.assertEqual([(c["item"], c["change"], c["cause"]["kind"], c["cause"]["id"]) for c in two["changes"]],
+                         [("GOAL-LOE-0001-E-01", "changed", "upstream-item", "T-05"), ("GOAL-LOE-0002-E-02", "retired", "decision", "dec-drop-goal")])
         before = {i["id"]: (i["sha256"], i["state"]) for i in one["items"]}
         same = [i for i, mark in before.items() if {i2["id"]: (i2["sha256"], i2["state"]) for i2 in two["items"]}[i] == mark]
-        self.assertEqual(len(same), len(before) - 1)
+        self.assertEqual(len(same), len(before) - 2)
         self.assertEqual([p["item"] for p in two["proposed"]], ["GOAL-LOE-0001-E-01"])
 
     def test_the_excerpt_of_the_handoff_document_is_the_shipped_data(self):
