@@ -9,7 +9,7 @@ resolved. An authority only adds caution: nothing here lowers a gate a library s
 """
 
 from . import answer as view, contract, snapshot, text
-from .model import GAP, LEVELS, NOTES, OTHER, STATES, TOKEN
+from .model import CONFLICTS_SHOWN, GAP, LEVELS, NOTES
 from .serve import Refusal, _token
 
 STATED_WORDS = ("approved-stated", "rejected-stated")
@@ -30,6 +30,9 @@ def context(library, target):
         raise Refusal("bad-input", "the only export built is --for strat2task")
     derived, store, shown = library.derived, library.store, view.Shown()
     documents, objectives, lines = [], [], []
+    children = {}
+    for o in store.ordered("objective"):
+        children.setdefault(o.fields["parent_document"], []).append(o.id)
     for record in sorted(store.records["document"].values(), key=_level_key):
         f, label = record.fields, f"{record.id}"
         state = derived.state[record.id]
@@ -37,7 +40,7 @@ def context(library, target):
             "id": record.id, "level": f["level"], "title": shown.line(f["title"], f"title of {label}"),
             "issuer": shown.line(f["issuer"], f"issuer of {label}"), "issued": f["issued"], "review_date": f["review_date"],
             "state": state, "flags": derived.flags(record), "label": _label(state),
-            "objectives": [o.id for o in store.ordered("objective") if o.fields["parent_document"] == record.id]})
+            "objectives": children.get(record.id, [])})
     for record in store.ordered("objective"):
         f, label = record.fields, record.id
         state = derived.state[record.id]
@@ -81,7 +84,7 @@ def _entry(library, record, only, snaps):
                           "scope": shown.line(e["scope"], f"a decision entry of {label}")} for e in entries[:view.LIST_CAP]],
            "valid_from": f["valid_from"], "valid_until": f["valid_until"], "delegable": f["delegable"], "state": state,
            "flags": derived.flags(record), "label": _label(state), "references_checked": f["references_checked"],
-           "staleness": word, "conflicts": list(derived.conflicts.get(record.id, []))}
+           "staleness": word, "conflicts": derived.conflicts_of(record.id)[:CONFLICTS_SHOWN]}
     return row, shown.notes
 
 
@@ -117,6 +120,8 @@ def authorities(library, token, snaps):
         for other in row["conflicts"]:
             a, b = sorted((record.id, other))
             notes.append(GAP["conflict"].format(a=a, b=b))
+        if len(derived.conflicts_of(record.id)) > CONFLICTS_SHOWN:
+            notes.append(f"cut: {record.id} conflicts with {len(derived.conflicts_of(record.id))} authorities; {CONFLICTS_SHOWN} are shown")
     document = {"schema": "goals-authorities/1", "library": only or "all", "version": _version(),
                 "generated": library.as_of, "as_of": library.as_of, "validity_checked": library.as_of is not None,
                 "authorities": valid, "lapsed": lapsed, "not_yet_valid": not_yet, "unapproved": unapproved,

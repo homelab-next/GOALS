@@ -4,7 +4,7 @@ a record's text for showing.
 """
 
 from . import text
-from .model import BODY_LINES_SHOWN, GAP, KIND_ORDER, LIST_CAP, TEXT_CAP
+from .model import BODY_LINES_SHOWN, CONFLICTS_SHOWN, KIND_ORDER, LIST_CAP, TEXT_CAP
 
 TITLES = {"summary": "Summary", "body": "Body", "objectives": "Objectives", "gaps": "Gaps and defaults",
           "statement": "Statement", "measures": "Measures", "end_state": "End state", "decisions": "Decisions it covers",
@@ -83,6 +83,8 @@ def gap_lines(record, derived, shown):
     once; the defaults rows stored on it (design 2.4), which are not gaps."""
     out = list(derived.gaps(record))
     ident = record.id
+    if record.kind == "authority" and len(derived.conflicts_of(ident)) > CONFLICTS_SHOWN:
+        shown.note(f"cut: {ident} conflicts with {len(derived.conflicts_of(ident))} authorities; {CONFLICTS_SHOWN} are shown")
     for item in shown.lines(record.fields.get("gap_notes", []), f"gap_notes of {ident}"):
         if item not in out:
             out.append(item)

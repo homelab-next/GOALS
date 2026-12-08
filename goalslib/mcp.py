@@ -270,7 +270,8 @@ class Server:
                 "isError": True,
             }
         except Exception as e:
-            log(traceback.format_exc())
+            if self._library_error is not e:
+                log(traceback.format_exc())
             if self._library_error is e:
                 structured = contract.failure(
                     _command_for(name), "bad-input", clean(str(e), ERROR_CAP), private=self.private

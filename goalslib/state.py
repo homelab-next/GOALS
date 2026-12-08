@@ -6,7 +6,7 @@ cover one (library, gate, scope) with different roles are reported and never res
 """
 
 from . import text
-from .model import DECISION_WORDS, GAP, KIND_ORDER, LEVELS, RECORD_KINDS
+from .model import CONFLICTS_SHOWN, DECISION_WORDS, GAP, KIND_ORDER, LEVELS, RECORD_KINDS
 
 
 class Derived:
@@ -19,8 +19,21 @@ class Derived:
         self.winner = {}          # record ID -> the decision that counts
         self.state = {}           # record ID -> its state
         self._decisions = {}      # record ID -> [decision IDs that name it]
-        self.conflicts = {}       # authority ID -> [(the other authority's ID)]
+        self._groups = []         # [{authority ID: folded role}] for each (library, gate, scope) two or more roles cover
+        self._in_groups = {}      # authority ID -> [indexes of the groups it is in]
+        self._conflicts = {}
         self._with_objective = set()
+
+    def conflicts_of(self, ident):
+        """The IDs of the authorities that cover one (library, gate, scope) with this one under a different role, in number
+        order. Reported, never resolved."""
+        if ident not in self._conflicts:
+            found = set()
+            for number in self._in_groups.get(ident, []):
+                group = self._groups[number]
+                found.update(other for other, role in group.items() if role != group[ident])
+            self._conflicts[ident] = sorted(found, key=lambda i: int(i.rsplit("-", 1)[1]))
+        return self._conflicts[ident]
 
     def stale_decisions(self, ident):
         return [d for d in self._decisions.get(ident, []) if self.standing[d] == "stale"]
@@ -88,7 +101,7 @@ class Derived:
             if f["issued_by"] is None:
                 out.append(GAP["no_issuer_document"])
             dangling("authority", "document", f["issued_by"])
-            for other in self.conflicts.get(record.id, []):
+            for other in self.conflicts_of(record.id)[:CONFLICTS_SHOWN]:
                 a, b = sorted((record.id, other))
                 out.append(GAP["conflict"].format(a=a, b=b))
         if self.as_of is not None:
@@ -169,10 +182,8 @@ def derive(store, as_of=None):
         for entry in record.fields["decisions"]:
             covers.setdefault(_scope(entry), {}).setdefault(record.id, text.fold(record.fields["role"]))
     for holders in covers.values():
-        for a in holders:
-            for b in holders:
-                if a != b and holders[a] != holders[b] and b not in d.conflicts.setdefault(a, []):
-                    d.conflicts[a].append(b)
-    for ident in d.conflicts:
-        d.conflicts[ident].sort(key=lambda i: int(i.rsplit("-", 1)[1]))
+        if len(set(holders.values())) > 1:
+            d._groups.append(holders)
+            for ident in holders:
+                d._in_groups.setdefault(ident, []).append(len(d._groups) - 1)
     return d

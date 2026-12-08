@@ -8,7 +8,7 @@ import re
 
 from . import answer as view, contract, snapshot, state, store, text
 from .canon import sha256
-from .model import (GAP, KIND_ORDER, KINDS, LEVELS, LIST_CAP, NOTE_CAP, NOTES, OTHER, RECORD_KINDS, ROWS_CAP, STATES)
+from .model import (CONFLICTS_SHOWN, GAP, KIND_ORDER, KINDS, LEVELS, LIST_CAP, NOTE_CAP, NOTES, OTHER, RECORD_KINDS, ROWS_CAP, STATES)
 
 QUERY_CAP = 200
 QUERY_WORDS = 10
@@ -162,7 +162,7 @@ def _related(library, record):
     elif record.kind == "authority":
         if f["issued_by"]:
             add("document", f["issued_by"], of("document", f["issued_by"]))
-        for other in derived.conflicts.get(record.id, []):
+        for other in derived.conflicts_of(record.id)[:CONFLICTS_SHOWN]:
             add("authority", other, derived.state[other])
     else:
         target = store_.find(f["target"]) if f["target"] else None

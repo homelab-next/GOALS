@@ -34,6 +34,7 @@ MEASURES_CAP = 50
 OBJECTIVES_CAP = 50
 DECISIONS_CAP = 50
 BODY_LINES_SHOWN = 1000
+CONFLICTS_SHOWN = 20     # conflicts named for one authority; the rest are counted in a note
 
 NOTES = {
     "stated": "stated: this decision is a claim written in a file, not an authenticated record",
