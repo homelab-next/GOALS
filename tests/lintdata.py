@@ -33,9 +33,18 @@ def sha(value):
     return hashlib.sha256(canon(value).encode("utf-8")).hexdigest()
 
 
+CONTENT = {
+    "goals-document/1": ("level", "title", "issuer", "issued", "review_date", "body_sha256", "replaces"),
+    "goals-objective/1": ("statement", "level", "parent_document", "parent_objective", "measures", "replaces"),
+    "goals-line/1": ("name", "objectives", "end_state", "replaces"),
+    "goals-authority/1": ("role", "decisions", "issued_by", "valid_from", "valid_until", "delegable", "replaces"),
+}
+
+
 def seal(rec):
-    """The content hash: the canonical JSON of every field but the hash itself."""
-    rec["content_hash"] = sha({k: v for k, v in rec.items() if k != "content_hash"})
+    """The content hash: the canonical JSON of the content fields the design lists for the record's kind (design 1.1 to 1.4:
+    what a person gave; not the id, the date written, the notes or the check against a snapshot)."""
+    rec["content_hash"] = sha({k: rec[k] for k in CONTENT[rec["schema"]] if k in rec})
     return rec
 
 
@@ -93,6 +102,8 @@ GAPS = [
      "gap": "conflict: AUT-0001 and AUT-0005 cover (library, gate, scope) with different roles"},
     {"id": "AUT-0002", "kind": "authority",
      "gap": "authority AUT-0002 is lapsed (valid_until 2026-06-30 before as-of 2026-12-08)"},
+    {"id": "AUT-0003", "kind": "authority",
+     "gap": "authority AUT-0003 is not yet valid (valid_from 2027-01-01 after as-of 2026-12-08)"},
     {"id": "AUT-0004", "kind": "authority", "gap": "authority names no issuing document"},
     {"id": "AUT-0005", "kind": "authority",
      "gap": "conflict: AUT-0001 and AUT-0005 cover (library, gate, scope) with different roles"},
@@ -101,7 +112,6 @@ GAPS = [
     {"id": "DOC-0002", "kind": "document", "gap": "document has no objective"},
     {"id": "LOE-0002", "kind": "line", "gap": "line names missing objective OBJ-0009"},
     {"id": "OBJ-0003", "kind": "objective", "gap": "objective has no parent document"},
-    {"id": "OBJ-0004", "kind": "objective", "gap": "objective has no measure"},
     {"id": None, "kind": "level", "gap": "level tactical has no records"},
 ]
 STATES = {
@@ -135,7 +145,7 @@ def records():
     ]
     lines = [
         line(1, "Visibility", ["OBJ-0001", "OBJ-0002"], "Every system is listed and watched."),
-        line(2, "Ownership", ["OBJ-0003", "OBJ-0009"], "Every system has an owner.", gaps=["line names missing objective OBJ-0009"]),
+        line(2, "Ownership", ["OBJ-0003", "OBJ-0009"], "Every system has an owner."),
     ]
     refs = {"references_checked": True, "catalogue": cat, "item_sha256": snap["items"][0]["sha256"]}
     auts = [

@@ -67,6 +67,11 @@ def allowed(sub, path, how, rec):
     pat = ".".join("*" if isinstance(p, int) else p for p in path)
     if sub == "decisions" and pat in ("by", "reason") and how == "change":
         return "a person's name or free reason: no other record says what it was"
+    if how == "delete" and len(path) == 1 and path[0] in ("defaults", "gap_notes", "catalogue", "item_sha256") \
+            and rec.get(path[0]) in ([], None):
+        return "an optional key left out reads as its empty value (family ruling R4), so nothing differs"
+    if sub == "authorities" and how == "delete" and pat == "defaults.*" and rec["defaults"][path[1]] == L.DEFAULT_DELEGABLE:
+        return "the row for a delegable false that a person may have given outright: the record cannot say which"
     return None
 
 

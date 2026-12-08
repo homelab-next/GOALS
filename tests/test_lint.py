@@ -84,8 +84,8 @@ class Clean(Base):
 
     def test_without_an_as_of_the_dated_gaps_are_not_listed(self):
         got = lint.derive_gaps(self.folder(L.records()))
-        self.assertFalse([g for g in got if "lapsed" in g["gap"] or "review-due" in g["gap"]])
-        self.assertEqual(len(got), len(L.GAPS) - 2)
+        self.assertFalse([g for g in got if "lapsed" in g["gap"] or "review-due" in g["gap"] or "not yet valid" in g["gap"]])
+        self.assertEqual(len(got), len(L.GAPS) - 3)
 
     def test_a_folder_that_is_not_there_cannot_be_read(self):
         with self.assertRaises(lint.FolderUnreadable):
@@ -224,7 +224,7 @@ def _cases():
     add("G34 zero width space in a role", edit("authorities", "AUT-0001", setkey("role", "a​b"), True), "G34")
     add("G34 control character in a gap note", edit("objectives", "OBJ-0003", lambda r: r["gap_notes"].append("a\x07b"), True), "G34")
     add("G34 newline in a reason", edit("decisions", "DEC-0002", setkey("reason", "a\nb")), "G34")
-    add("G36 replaces nothing", edit("documents", "DOC-0004", setkey("replaces", "DOC-0777"), True), "G36")
+    add("G36 replaces nothing (a note: the record may be added later)", edit("documents", "DOC-0004", setkey("replaces", "DOC-0777"), True), "G36", "note")
     add("G36 replaces itself", edit("documents", "DOC-0004", setkey("replaces", "DOC-0004"), True), "G36")
     add("G36 replaces another kind", edit("documents", "DOC-0004", setkey("replaces", "OBJ-0001"), True), "G36")
     add("G36 replaces makes a cycle", _cycle, "G36")
@@ -246,10 +246,7 @@ def _cases():
     add("G45 a gate that is not a family gate", edit("authorities", "AUT-0001", lambda r: r["decisions"][0].__setitem__("gate", "auto"), True), "G45")
     add("G45 a gate in other case", edit("authorities", "AUT-0001", lambda r: r["decisions"][0].__setitem__("gate", "Approve"), True), "G45")
     add("G45 a decision entry with another key", edit("authorities", "AUT-0001", lambda r: r["decisions"][0].__setitem__("who", "x"), True), "SCHEMA")
-    add("REF parent document missing", edit("objectives", "OBJ-0001", setkey("parent_document", "DOC-0777"), True), "REF")
-    add("REF parent objective missing", edit("objectives", "OBJ-0001", setkey("parent_objective", "OBJ-0777"), True), "REF")
     add("REF parent objective cycle", _objective_cycle, "REF")
-    add("REF issuing document missing", edit("authorities", "AUT-0001", setkey("issued_by", "DOC-0777"), True), "REF")
     add("SCHEMA wrong schema", edit("documents", "DOC-0001", setkey("schema", "goals-line/1")), "SCHEMA")
     add("SCHEMA missing key", edit("documents", "DOC-0001", delkey("issuer"), True), "SCHEMA")
     add("SCHEMA wrong type", edit("documents", "DOC-0001", setkey("issuer", 5), True), "SCHEMA")
@@ -307,12 +304,61 @@ class OneBreak(Base):
                   "G23", "G33", "G34", "G36", "G37", "G40", "G41", "G45"):
             self.assertIn(g, have)
 
-    def test_a_decision_bound_to_the_content_hash_still_counts(self):
+    def test_a_decision_binds_to_the_whole_record_hash_only(self):
+        """One definition (the reconciliation's ruling): the hash of the whole record over the keys its schema defines. The
+        content hash and the hash of every key (an unknown one too) are two other values: the decision is stale."""
+        for other in (lambda r: r["content_hash"], lambda r: L.sha({**r, "extra": 1})):
+            recs = copy.deepcopy(L.records())
+            recs["decisions"]["DEC-0001"]["target_sha256"] = other(recs["documents"]["DOC-0001"])
+            path = self.folder(recs)
+            problems, notes = lint.check_folder(path)
+            self.assertEqual(problems, [])
+            self.assertEqual(codes(notes), {"G12"})
+            self.assertEqual(lint.derive_states(path)["DOC-0001"]["state"], "draft")
+
+    def test_the_content_hash_is_over_the_content_fields_only(self):
+        """An all-fields hash (the id, the date written, the notes in it) is not accepted."""
         recs = copy.deepcopy(L.records())
-        recs["decisions"]["DEC-0001"]["target_sha256"] = recs["documents"]["DOC-0001"]["content_hash"]
-        path = self.folder(recs)
-        self.assertEqual(lint.check_folder(path), ([], []))
-        self.assertEqual(lint.derive_states(path)["DOC-0001"]["state"], "approved-stated")
+        rec = recs["documents"]["DOC-0004"]
+        rec["content_hash"] = L.sha({k: v for k, v in rec.items() if k != "content_hash"})
+        self.assertEqual(codes(lint.check_folder(self.folder(recs))[0]), {"G06"})
+        for kind, rid in (("documents", "DOC-0001"), ("objectives", "OBJ-0001"), ("lines", "LOE-0001"), ("authorities", "AUT-0001")):
+            a, b = copy.deepcopy(L.records()), copy.deepcopy(L.records())
+            b[kind][rid]["id"], b[kind][rid]["created"] = "X", "2020-02-02"     # not content: the same hash
+            self.assertEqual(L.seal(a[kind][rid])["content_hash"], L.seal(b[kind][rid])["content_hash"])
+
+    def test_a_reference_to_a_record_that_is_not_stored_is_a_gap_never_a_problem(self):
+        for sub, rid, key, kind, what in (("objectives", "OBJ-0001", "parent_document", "document", "objective"),
+                                           ("objectives", "OBJ-0001", "parent_objective", "objective", "objective"),
+                                           ("authorities", "AUT-0001", "issued_by", "document", "authority")):
+            recs = edit(sub, rid, setkey(key, kind[:3].upper() + "-0777"), True)(L.records())
+            path = self.folder(recs)
+            self.assertEqual(lint.check_folder(path)[0], [])
+            want = f"{what} names missing {kind} {kind[:3].upper()}-0777"
+            self.assertIn({"id": rid, "kind": what, "gap": want}, lint.derive_gaps(path, ASOF))
+
+    def test_a_record_another_replaces_has_no_gaps_and_counts_for_no_other_gap(self):
+        gaps = lint.derive_gaps(self.folder(L.records()), ASOF)
+        self.assertFalse([g for g in gaps if g["id"] in ("OBJ-0004", "DOC-0003")])
+        recs = copy.deepcopy(L.records())
+        recs["objectives"]["OBJ-0005"]["replaces"] = None
+        L.seal(recs["objectives"]["OBJ-0005"])
+        recs["objectives"]["OBJ-0001"]["replaces"] = "OBJ-0002"
+        L.seal(recs["objectives"]["OBJ-0001"])
+        # OBJ-0001 is the only live objective of DOC-0001 once OBJ-0002 is replaced: DOC-0001 keeps its objective
+        self.assertFalse([g for g in lint.derive_gaps(self.folder(recs), ASOF) if g["id"] == "DOC-0001" and "no objective" in g["gap"]])
+        recs["objectives"]["OBJ-0001"]["replaces"] = None
+        recs["objectives"]["OBJ-0002"]["replaces"] = "OBJ-0001"
+        gone = lint.derive_gaps(self.folder(recs), ASOF)
+        self.assertFalse([g for g in gone if g["id"] == "OBJ-0001"])
+
+    def test_the_conflicts_of_one_authority_are_cut_at_twenty(self):
+        recs = copy.deepcopy(L.records())
+        for n in range(6, 30):
+            recs["authorities"][f"AUT-{n:04d}"] = L.authority(n, f"Role {n}", [("clear", "approve", "containment of a host")])
+        got = [g for g in lint.derive_gaps(self.folder(recs), ASOF) if g["id"] == "AUT-0001" and g["gap"].startswith("conflict")]
+        self.assertEqual(len(got), 20)
+        self.assertEqual(got[-1]["gap"], "conflict: AUT-0001 and AUT-0024 cover (library, gate, scope) with different roles")
 
     def test_an_unknown_key_changes_no_hash_and_no_state(self):
         recs = L.mutated(L.records(), "documents", "DOC-0001", setkey("extra", "x"))
@@ -623,22 +669,29 @@ class Answer(Base):
 
 # ---- exports --------------------------------------------------------------------------------------------------------
 
+def _label(state):
+    return "stated" if state == "approved-stated" else "draft"
+
+
 def context_export():
     recs = L.records()
     docs, objs, lines = [], [], []
     for rid, r in sorted(recs["documents"].items()):
+        st, flags = L.STATES[rid]
         docs.append({"id": rid, "level": r["level"], "title": r["title"], "issuer": r["issuer"], "issued": r["issued"],
-                     "review_date": r["review_date"], "state": L.STATES[rid][0] if L.STATES[rid][0] == "approved-stated" else "draft",
+                     "review_date": r["review_date"], "state": st, "flags": flags, "label": _label(st),
                      "objectives": sorted(o for o, x in recs["objectives"].items() if x["parent_document"] == rid)})
     for rid, r in sorted(recs["objectives"].items()):
+        st, flags = L.STATES[rid]
         objs.append({"id": rid, "statement": r["statement"], "level": r["level"], "parent_document": r["parent_document"],
-                     "parent_objective": r["parent_objective"], "measures": r["measures"],
-                     "state": L.STATES[rid][0] if L.STATES[rid][0] == "approved-stated" else "draft"})
+                     "parent_objective": r["parent_objective"], "measures": r["measures"], "state": st, "flags": flags,
+                     "label": _label(st)})
     for rid, r in sorted(recs["lines"].items()):
-        lines.append({"id": rid, "name": r["name"], "objectives": r["objectives"], "end_state": r["end_state"],
-                      "state": L.STATES[rid][0] if L.STATES[rid][0] == "approved-stated" else "draft"})
+        st, flags = L.STATES[rid]
+        lines.append({"id": rid, "name": r["name"], "objectives": r["objectives"], "end_state": r["end_state"], "state": st,
+                      "flags": flags, "label": _label(st)})
     return {"schema": "goals-context/1", "library": "strat2task", "version": "0.1.0", "generated": "2026-12-08",
-            "documents": docs, "objectives": objs, "lines": lines}
+            "as_of": "2026-12-08", "documents": docs, "objectives": objs, "lines": lines}
 
 
 def authorities_export(library="all"):
@@ -646,11 +699,22 @@ def authorities_export(library="all"):
 
     def entry(rid):
         r = recs["authorities"][rid]
-        return {"id": rid, "role": r["role"], "decisions": r["decisions"], "valid_from": r["valid_from"],
-                "valid_until": r["valid_until"], "delegable": r["delegable"], "state": L.STATES[rid][0]}
-    return {"schema": "goals-authorities/1", "library": library, "version": "0.1.0", "generated": "2026-12-08",
-            "authorities": [entry("AUT-0001")], "lapsed": [entry("AUT-0002")],
-            "unapproved": [entry("AUT-0003"), entry("AUT-0004"), entry("AUT-0005")]}
+        st, flags = L.STATES[rid]
+        conflicts = {"AUT-0001": ["AUT-0005"], "AUT-0005": ["AUT-0001"]}.get(rid, [])
+        decisions = [d for d in r["decisions"] if library == "all" or d["library"] == library]
+        return {"id": rid, "role": r["role"], "decisions": decisions, "valid_from": r["valid_from"],
+                "valid_until": r["valid_until"], "delegable": r["delegable"], "state": st, "flags": flags,
+                "label": _label(st), "references_checked": r.get("references_checked", False),
+                "staleness": "not-known" if r.get("references_checked") else "not-applicable", "conflicts": conflicts}
+    doc = {"schema": "goals-authorities/1", "library": library, "version": "0.1.0", "generated": "2026-12-08",
+           "as_of": "2026-12-08", "validity_checked": True,
+           "authorities": [entry("AUT-0001")], "lapsed": [entry("AUT-0002")], "not_yet_valid": [entry("AUT-0003")],
+           "unapproved": [entry("AUT-0004"), entry("AUT-0005")], "superseded": []}
+    if library != "all":
+        keep = {a for a, r in recs["authorities"].items() if any(d["library"] == library for d in r["decisions"])}
+        for key in ("authorities", "lapsed", "not_yet_valid", "unapproved", "superseded"):
+            doc[key] = [e for e in doc[key] if e["id"] in keep]
+    return doc
 
 
 class Export(Base):
@@ -676,9 +740,9 @@ class Export(Base):
 
     def test_a_for_filter(self):
         doc = authorities_export("assess")
-        self.assertTrue(self.check(doc))                      # the others are not selected
-        doc["authorities"], doc["unapproved"] = [], []
-        self.assertEqual(self.check(doc), [])
+        self.assertEqual(self.check(doc), [])                 # only AUT-0002 has an entry for assess, and only it is shown
+        doc["unapproved"].append(authorities_export()["unapproved"][0])
+        self.assertIn("G44", codes(self.check(doc)))          # not selected by --for
 
     def test_something_that_is_not_an_export(self):
         self.assertTrue(self.check({"schema": "x"}))
@@ -730,11 +794,9 @@ class Export(Base):
             doc = authorities_export()
             doc["lapsed"] = [e for e in doc["lapsed"] if e["id"] != rid]
             doc["unapproved"] = [e for e in doc["unapproved"] if e["id"] != rid]
-            e = {"id": rid, "role": L.records()["authorities"][rid]["role"],
-                 "decisions": L.records()["authorities"][rid]["decisions"],
-                 "valid_from": L.records()["authorities"][rid]["valid_from"],
-                 "valid_until": L.records()["authorities"][rid]["valid_until"],
-                 "delegable": L.records()["authorities"][rid]["delegable"], "state": L.STATES[rid][0]}
+            doc["not_yet_valid"] = [e for e in doc["not_yet_valid"] if e["id"] != rid]
+            e = next(e for e in authorities_export()["lapsed"] + authorities_export()["not_yet_valid"]
+                     + authorities_export()["unapproved"] if e["id"] == rid)
             doc["authorities"].append(e)
             self.assertIn("G47", codes(self.check(doc)), rid)
 

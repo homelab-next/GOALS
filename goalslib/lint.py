@@ -292,20 +292,29 @@ def _idcode(kind):
 
 # ---- hashes ---------------------------------------------------------------------------------------------------------
 
+CONTENT_FIELDS = {
+    "document": ("level", "title", "issuer", "issued", "review_date", "body_sha256", "replaces"),
+    "objective": ("statement", "level", "parent_document", "parent_objective", "measures", "replaces"),
+    "line": ("name", "objectives", "end_state", "replaces"),
+    "authority": ("role", "decisions", "issued_by", "valid_from", "valid_until", "delegable", "replaces"),
+}
+
+
 def content_hash(kind, rec):
-    """G06 to G09: the SHA-256 of the canonical JSON of the keys the schema defines, content_hash itself left out. An
-    unknown key changes nothing."""
-    return sha({k: v for k, v in rec.items() if k in FIELDS[kind] and k != "content_hash"})
+    """G06 to G09 (the reconciliation's ruling, design 1.1 to 1.4): the SHA-256 of the canonical JSON of the content a person
+    gave, the keys of CONTENT_FIELDS and no other: not the id, the date written, the notes, the defaults or the check against a
+    snapshot. None when one of those keys is missing (the shape check says so)."""
+    if any(k not in rec for k in CONTENT_FIELDS[kind]):
+        return None
+    return sha({k: rec[k] for k in CONTENT_FIELDS[kind]})
 
 
 def record_hashes(kind, rec):
-    """The readings of "the SHA-256 of the target record's canonical JSON" a decision may bind to (notes: design
-    points): the defined keys with the content hash, every key, and the content hash itself."""
+    """What a decision binds to (design 1.5, the reconciliation's ruling): ONE value, the SHA-256 of the canonical JSON of
+    the whole record over the keys its schema defines (a key added by hand changes nothing). A set of one, so a caller asks
+    whether a hash is in it."""
     try:
-        out = {sha({k: v for k, v in rec.items() if k in FIELDS[kind]}), sha(rec)}
-        if _isstr(rec.get("content_hash")):
-            out.add(rec["content_hash"])
-        return out
+        return {sha({k: v for k, v in rec.items() if k in FIELDS[kind]})}
     except (ValueError, TypeError, RecursionError):
         return set()
 
@@ -381,53 +390,73 @@ def _scope_key(d):
     return (tok(d.get("library")), tok(d.get("gate")), tok(d.get("scope")))
 
 
+CONFLICTS_SHOWN = 20
+
+
 def _gaps(fold, as_of):
+    """The gaps of the records present (decisions.md, design 6 as amended by the reconciliation). A record another replaces
+    has none, and counts for nothing in another's gap (a document is with an objective through a live objective; a level has
+    records through live ones)."""
     out = set()
     replaced = _replaced(fold)
-    docs, objs, lines, auts = (fold.recs[k] for k in ("document", "objective", "line", "authority"))
-    parents = {o.get("parent_document") for _, o in objs.values() if _isstr(o.get("parent_document"))}
-    for rid in fold.ids("objective"):
+    objs = fold.recs["objective"]
+    live = lambda kind: [i for i in fold.ids(kind) if i not in replaced]
+    parents = {fold.get("objective", i).get("parent_document") for i in live("objective")}
+
+    def dangling(what, kind, ident, rid, rkind):
+        if _isstr(ident) and fold.get(kind, ident) is None:
+            out.add((rid, rkind, f"{what} names missing {kind} {ident}"))
+
+    for rid in live("objective"):
         o = fold.get("objective", rid)
         if o.get("parent_document") is None:
             out.add((rid, "objective", GAP["no_parent"]))
+        dangling("objective", "document", o.get("parent_document"), rid, "objective")
+        dangling("objective", "objective", o.get("parent_objective"), rid, "objective")
         if not _list(o.get("measures")):
             out.add((rid, "objective", GAP["no_measure"]))
-    for rid in fold.ids("document"):
+    for rid in live("document"):
         if rid not in parents:
             out.add((rid, "document", GAP["no_objective"]))
         d = fold.get("document", rid)
         if as_of and _date(d.get("review_date")) and d["review_date"] < as_of:
             out.add((rid, "document", f"record {rid} is review-due (review_date {d['review_date']} before as-of {as_of})"))
-    for rid in fold.ids("line"):
+    for rid in live("line"):
         for oid in _strs(fold.get("line", rid).get("objectives")):
             if oid not in objs:
                 out.add((rid, "line", f"line names missing objective {oid}"))
-    for rid in fold.ids("authority"):
+    for rid in live("authority"):
         a = fold.get("authority", rid)
         if a.get("issued_by") is None:
             out.add((rid, "authority", GAP["no_issuer_doc"]))
+        dangling("authority", "document", a.get("issued_by"), rid, "authority")
         if as_of and _date(a.get("valid_until")) and a["valid_until"] < as_of:
             out.add((rid, "authority", f"authority {rid} is lapsed (valid_until {a['valid_until']} before as-of {as_of})"))
+        if as_of and _date(a.get("valid_from")) and a["valid_from"] > as_of:
+            out.add((rid, "authority",
+                     f"authority {rid} is not yet valid (valid_from {a['valid_from']} after as-of {as_of})"))
     for level in LEVELS:
-        held = [r for k in ("document", "objective") for _, r in fold.recs[k].values() if r.get("level") == level]
-        if not held:
+        held = [fold.get(k, i) for k in ("document", "objective") for i in live(k)]
+        if not any(tok(r.get("level")) == level for r in held):
             out.add((None, "level", f"level {level} has no records"))
+    # conflicts: authorities that are not replaced and cover one (library, gate, scope) under different roles. Each is
+    # named on both, in number order, at most CONFLICTS_SHOWN for one authority (the rest are a cut, counted elsewhere).
     cover = {}
-    for rid in fold.ids("authority"):
-        if rid in replaced:
-            continue
+    for rid in live("authority"):
         a = fold.get("authority", rid)
         for d in _list(a.get("decisions")):
             if isinstance(d, dict):
                 cover.setdefault(_scope_key(d), {}).setdefault(rid, tok(a.get("role")))
+    against = {}
     for roles in cover.values():
-        ids = sorted(roles, key=lambda i: (_number(i), i))
-        for n, x in enumerate(ids):
-            for y in ids[n + 1:]:
-                if roles[x] != roles[y]:
-                    text = f"conflict: {x} and {y} cover (library, gate, scope) with different roles"
-                    out.add((x, "authority", text))
-                    out.add((y, "authority", text))
+        for x in roles:
+            for y in roles:
+                if x != y and roles[x] != roles[y]:
+                    against.setdefault(x, set()).add(y)
+    for x, others in against.items():
+        for y in sorted(others, key=lambda i: (_number(i), i))[:CONFLICTS_SHOWN]:
+            a, b = sorted((x, y), key=lambda i: (_number(i), i))
+            out.add((x, "authority", f"conflict: {a} and {b} cover (library, gate, scope) with different roles"))
     return sorted(out, key=lambda t: (t[0] is None, t[0] or "", t[2]))
 
 
@@ -537,9 +566,10 @@ def _check_common(fold, rep, kind, rid, file, rec, extra_spec):
     _caps(rep, file, rec, (("gap_notes", GAP_CAP, "G18"), ("defaults", LIST_CAP, "G37")))
     if _hex(rec.get("content_hash")):
         try:
-            if content_hash(kind, rec) != rec["content_hash"]:
+            want = content_hash(kind, rec)
+            if want is not None and want != rec["content_hash"]:
                 rep.hard(next(k[5] for k in KINDS if k[0] == kind), file,
-                         "content_hash does not recompute from the stored fields")
+                         "content_hash does not recompute from the content fields")
         except (ValueError, TypeError, RecursionError):
             pass
     for row in _strs(rec.get("defaults")):
@@ -632,11 +662,7 @@ def _check_objectives(fold, rep):
             _expect_gap(rep, file, rec, rec["parent_document"] is None, GAP["no_parent"])
         if isinstance(rec.get("measures"), list):
             _expect_gap(rep, file, rec, not rec["measures"], GAP["no_measure"])
-        pd, po = rec.get("parent_document"), rec.get("parent_objective")
-        if _isstr(pd) and fold.get("document", pd) is None:
-            rep.hard("REF", file, f"parent_document {fold_line(pd)[:30]} is not a stored document")
-        if _isstr(po) and fold.get("objective", po) is None:
-            rep.hard("REF", file, f"parent_objective {fold_line(po)[:30]} is not a stored objective")
+        # a parent that is not stored is a GAP (derive_gaps), never a problem; only a cycle is a problem
         seen, cur = {rid}, rec
         while _isstr(cur.get("parent_objective")) and fold.get("objective", cur["parent_objective"]) is not None:
             nxt = cur["parent_objective"]
@@ -798,9 +824,7 @@ def _check_authorities(fold, rep, snaps):
         vf, vu = rec.get("valid_from"), rec.get("valid_until")
         if _date(vf) and _date(vu) and vf > vu:
             rep.hard("G23", file, "valid_from is after valid_until")
-        issuer = rec.get("issued_by")
-        if _isstr(issuer) and fold.get("document", issuer) is None:
-            rep.hard("REF", file, f"issued_by {fold_line(issuer)[:30]} is not a stored document")
+        # an issuing document that is not stored is a GAP (derive_gaps), never a problem
         if isinstance(rec.get("decisions"), list):
             _check_refs(rep, file, rec, snaps)
 
@@ -818,7 +842,7 @@ def _check_replaces(fold, rep):
             elif not target.startswith(prefix + "-") and fold.find(target)[0] is not None:
                 rep.hard("G36", file, f"replaces {target}, which is a record of another kind")
             elif target not in fold.recs[kind]:
-                rep.hard("G36", file, f"replaces {fold_line(target)[:30]}, which is not a stored {kind}")
+                rep.soft(file, f"replaces {fold_line(target)[:30]}, which is not a stored {kind}", "G36")
             seen, cur = set(), rid
             while True:
                 nxt = fold.get(kind, cur).get("replaces") if fold.get(kind, cur) else None
@@ -960,8 +984,11 @@ def _derived_gaps_for(path, as_of):
     return fold, _states(fold, as_of), _gaps(fold, as_of)
 
 
+NOT_YET_GAP = re.compile(r"authority (\S+) is not yet valid \(valid_from (\S+) after as-of (\S+)\)\Z")
+
+
 def _timed(gap):
-    return bool(LAPSED_GAP.match(gap) or REVIEW_GAP.match(gap))
+    return bool(LAPSED_GAP.match(gap) or REVIEW_GAP.match(gap) or NOT_YET_GAP.match(gap))
 
 
 def check_answer(document, path, as_of=None):
@@ -1118,8 +1145,12 @@ def check_export(document, path, as_of=None):
     for key in ("library", "version"):
         if not (_isstr(document.get(key)) and document[key]):
             add(f"G29 the export lacks a `{key}` text")
-    if not _date(document.get("generated")):
-        add("G23 `generated` is not YYYY-MM-DD")
+    if not (_date(document.get("generated")) if as_of is not None else document.get("generated") is None):
+        add("G23 `generated` is the as-of date given, or null when none was (nothing reads a clock)")
+    elif as_of is not None and document.get("generated") != as_of:
+        add("G23 `generated` is not the as-of date given")
+    if document.get("as_of") != as_of:
+        add("G23 `as_of` is not the as-of date given (null when none was)")
     texts = list(_strings(document))
     problems.extend(_machine_problems(texts, path))
     problems.extend(_withheld_problems(texts))
@@ -1135,17 +1166,28 @@ def check_export(document, path, as_of=None):
     return sorted(set(problems))
 
 
-def _state_ok(shown, derived):
-    if derived == "approved-stated":
-        return shown == "approved-stated"
-    return shown in (derived, "draft")
+def _label_of(state):
+    return "stated" if state == "approved-stated" else "draft"
+
+
+def _entry_common(add, rid, e, st):
+    """The state, label and flags every exported entry holds (the reconciliation's ruling on design 1.6 and 1.7): the state
+    exactly as derived, the label `stated` only for approved-stated and `draft` for any other, the derived flags (none when no
+    as-of date was given)."""
+    if e["state"] != st["state"]:
+        add(f"G11 {rid} is exported as {e['state']}, derived {st['state']}")
+    if e["label"] != _label_of(st["state"]):
+        add(f"G11 {rid} is labelled {e['label']}: only an approved-stated record is labelled stated")
+    if not isinstance(e["flags"], list) or sorted(map(str, e["flags"])) != sorted(st["flags"]):
+        add(f"G11 the flags exported for {rid} are not the derived ones")
 
 
 def _check_context(doc, fold, states, add):
-    shapes = {"documents": ("document", {"id", "level", "title", "issuer", "issued", "review_date", "state", "objectives"}),
+    shapes = {"documents": ("document", {"id", "level", "title", "issuer", "issued", "review_date", "state", "objectives",
+                                         "flags", "label"}),
               "objectives": ("objective", {"id", "statement", "level", "parent_document", "parent_objective", "measures",
-                                           "state"}),
-              "lines": ("line", {"id", "name", "objectives", "end_state", "state"})}
+                                           "state", "flags", "label"}),
+              "lines": ("line", {"id", "name", "objectives", "end_state", "state", "flags", "label"})}
     for key, (kind, keys) in shapes.items():
         if not isinstance(doc.get(key), list):
             add(f"G29 the export lacks the list `{key}`")
@@ -1161,11 +1203,16 @@ def _check_context(doc, fold, states, add):
             if rec is None:
                 add(f"G11 {rid} is exported but is not a stored {kind}")
                 continue
-            if not _state_ok(e["state"], states[rid]["state"]):
-                add(f"G11 {rid} is exported as {e['state']}, derived {states[rid]['state']} (only approved-stated is stated; "
-                    "others are labelled draft)")
-            for f in keys - {"id", "state", "objectives"} | ({"objectives"} if kind == "line" else set()):
-                if not _same_text(e[f], rec.get(f)):
+            _entry_common(add, rid, e, states[rid])
+            for f in keys - {"id", "state", "objectives", "flags", "label"} | ({"objectives"} if kind == "line" else set()):
+                if f == "measures":
+                    stored = _list(rec.get(f))
+                    if not (isinstance(e[f], list) and len(e[f]) == len(stored) and all(
+                            isinstance(g, dict) and isinstance(w, dict) and all(_same_text(g.get(k), w.get(k))
+                                                                              for k in ("name", "target", "observed"))
+                            for g, w in zip(e[f], stored))):
+                        add(f"G11 {rid} exports measures other than the stored ones")
+                elif not _same_text(e[f], rec.get(f)):
                     add(f"G11 {rid} exports {f} other than the stored one")
             if kind == "document":
                 want = sorted(o for o in fold.ids("objective") if fold.get("objective", o).get("parent_document") == rid)
@@ -1175,16 +1222,50 @@ def _check_context(doc, fold, states, add):
             add(f"G44 the export's `{key}` does not hold every stored {kind} exactly once")
 
 
+AUTHORITY_LISTS = ("authorities", "lapsed", "not_yet_valid", "unapproved", "superseded")
+AUTHORITY_KEYS = {"id", "role", "decisions", "valid_from", "valid_until", "delegable", "state", "flags", "label",
+                  "references_checked", "staleness", "conflicts"}
+STALENESS = ("fresh", "stale", "not-known", "not-applicable")
+
+
+def _expected_lists(st):
+    """The lists an authority belongs to (the reconciliation's ruling on design 1.7): `superseded` alone when replaced; else
+    `lapsed` and `not_yet_valid` by its flags, `unapproved` when no approve decision wins, and `authorities` (valid) only when
+    it is approved-stated and neither lapsed nor not yet valid."""
+    if st["state"] == "superseded":
+        return {"superseded"}
+    out = set()
+    if "lapsed" in st["flags"]:
+        out.add("lapsed")
+    if "not-yet-valid" in st["flags"]:
+        out.add("not_yet_valid")
+    if st["state"] != "approved-stated":
+        out.add("unapproved")
+    elif not st["flags"]:
+        out.add("authorities")
+    return out
+
+
+def _conflicts_of(fold, rid):
+    """The authorities that `rid` conflicts with, in number order, as derived (at most CONFLICTS_SHOWN)."""
+    out = []
+    for who, _, gap in _gaps(fold, None):
+        m = CONFLICT_GAP.match(gap)
+        if who == rid and m:
+            out.append(m.group(2) if m.group(1) == rid else m.group(1))
+    return sorted(out, key=lambda i: (_number(i), i))
+
+
 def _check_authorities_export(doc, fold, states, as_of, add):
     lib = doc.get("library")
+    only = None if lib == "all" or not _isstr(lib) else tok(lib)
     where = {}
-    for key in ("authorities", "lapsed", "unapproved"):
+    for key in AUTHORITY_LISTS:
         if not isinstance(doc.get(key), list):
             add(f"G29 the export lacks the list `{key}`")
             continue
         for e in doc[key]:
-            if not isinstance(e, dict) or set(e) != {"id", "role", "decisions", "valid_from", "valid_until", "delegable",
-                                                      "state"}:
+            if not isinstance(e, dict) or set(e) != AUTHORITY_KEYS:
                 add(f"G29 an entry of `{key}` does not hold exactly its keys")
                 continue
             rid = e["id"]
@@ -1192,14 +1273,21 @@ def _check_authorities_export(doc, fold, states, as_of, add):
             if rec is None:
                 add(f"G11 {rid} is exported but is not a stored authority")
                 continue
-            where.setdefault(rid, []).append(key)
+            if key in where.get(rid, set()):
+                add(f"G44 {rid} is listed twice in `{key}`")
+            where.setdefault(rid, set()).add(key)
             st = states[rid]
-            if not _state_ok(e["state"], st["state"]):
-                add(f"G11 {rid} is exported as {e['state']}, derived {st['state']}")
+            _entry_common(add, rid, e, st)
+            if e["staleness"] not in STALENESS:
+                add(f"G42 {rid} shows a staleness that is none of {', '.join(STALENESS)}")
+            if e["references_checked"] is not rec.get("references_checked", False):
+                add(f"G11 {rid} exports references_checked other than the stored one")
+            if e["conflicts"] != _conflicts_of(fold, rid):
+                add(f"G46 {rid} names conflicts other than the derived ones")
             for f in ("role", "valid_from", "valid_until", "delegable"):
                 if not _same_text(e[f], rec.get(f)):
                     add(f"G11 {rid} exports {f} other than the stored one")
-            stored = _list(rec.get("decisions"))
+            stored = [d for d in _list(rec.get("decisions")) if only is None or (isinstance(d, dict) and tok(d.get("library")) == only)]
             if not isinstance(e["decisions"], list) or len(e["decisions"]) != len(stored):
                 add(f"G45 {rid} exports decisions other than the stored ones")
             else:
@@ -1210,33 +1298,22 @@ def _check_authorities_export(doc, fold, states, as_of, add):
                         add(f"G45 {rid} exports a gate that is not approve or two-person")
                     elif was.get("gate") == "two-person" and got.get("gate") != "two-person":
                         add(f"G45 {rid} lowers a gate (two-person shown as approve)")
-                    elif got.get("gate") != was.get("gate") or got.get("library") != was.get("library") \
+                    elif got.get("gate") != was.get("gate") or not _same_text(got.get("library"), was.get("library")) \
                             or not _same_text(got.get("scope"), was.get("scope")):
                         add(f"G45 {rid} exports a decision entry other than the stored one")
-            flags = st["flags"]
-            if key == "authorities" and (st["state"] != "approved-stated" and st["state"] != "superseded"):
-                add(f"G47 {rid} is listed as valid but its state is {st['state']}")
-            if key == "authorities" and ("lapsed" in flags or "not-yet-valid" in flags):
-                add(f"G47 {rid} is listed as valid but is {'lapsed' if 'lapsed' in flags else 'not yet valid'}")
-            if key == "lapsed" and "lapsed" not in flags:
-                add(f"G47 {rid} is listed as lapsed but is not")
-            if key == "unapproved" and st["state"] == "approved-stated" and not flags:
-                add(f"G47 {rid} is listed as unapproved but has a winning approve decision")
-    if lib != "all" and _isstr(lib):
-        want = [a for a in fold.ids("authority")
-                if any(isinstance(d, dict) and tok(d.get("library")) == tok(lib) for d in _list(fold.get("authority", a).get("decisions")))]
-    else:
-        want = fold.ids("authority")
+    want = [a for a in fold.ids("authority")
+            if only is None or any(isinstance(d, dict) and tok(d.get("library")) == only
+                                   for d in _list(fold.get("authority", a).get("decisions")))]
     for rid in want:
         if rid not in where:
             add(f"G44 {rid} is in no list of the export")
-        elif len(where[rid]) > 1 and "authorities" in where[rid]:
-            add(f"G47 {rid} is listed as valid and apart")
+        elif where[rid] != _expected_lists(states[rid]):
+            add(f"G47 {rid} is listed in {sorted(where[rid])}, it belongs in {sorted(_expected_lists(states[rid]))}")
     for rid in where:
         if rid not in want:
             add(f"G44 {rid} is exported although `--for {fold_line(str(lib))[:20]}` does not select it")
-    if as_of is None and doc.get("lapsed"):
-        add("G47 authorities are listed as lapsed but no as-of date was given: validity was not checked")
+    if as_of is None and (doc.get("lapsed") or doc.get("not_yet_valid")):
+        add("G47 authorities are listed as lapsed or not yet valid but no as-of date was given: validity was not checked")
 
 
 # ---- the command line -----------------------------------------------------------------------------------------------
