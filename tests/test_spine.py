@@ -12,7 +12,7 @@ from .support import REPO
 HUB = Path(os.environ.get("GOALS_HUB") or REPO.parent / "HUB")
 FILES = ("phasedoc.py", "records.py", "inputs.py", "canon.py", "text.py", "danger.py", "registry.py", "data/registry.toml")
 SPINE = REPO / "goalslib" / "spine"
-REVISION = 2          # the revision of part 17 the vendored files follow (goalslib.spine.phasedoc.REVISION says the same)
+REVISION = 3          # the revision of part 17 the vendored files follow (goalslib.spine.phasedoc.REVISION says the same)
 
 
 def hub_revision():

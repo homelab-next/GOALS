@@ -68,10 +68,22 @@ def _unused(name, why, sha=None):
     return Input(name, "unused", sha=sha, why=why, fault=True)
 
 
-def row_ids(record):
-    """The IDs of the rows a record holds (A4): the text `row` of each object of its list `row` (a ledger such as `eval-ledger/1`)."""
-    rows = record.get("row") if isinstance(record, dict) else None
-    return {r["row"] for r in rows if isinstance(r, dict) and isinstance(r.get("row"), str)} if isinstance(rows, list) else set()
+def row_ids(record, registry=None):
+    """The IDs of the rows a record holds that may be cited (17.4, A4, C2): for each list the registry names for the record's schema
+    (`eval-ledger/1`: the lists `row` and `objective`), the text of each row's ID key; where a row has a `key` the ID is `<row>#<key>`
+    (a correction repeats a `row` with a new `key`). A record whose schema the registry gives no citable list holds none."""
+    registry = registry or registry_module.default()
+    found = set()
+    if not isinstance(record, dict):
+        return found
+    for list_key, id_key in registry.citable(record.get("schema")):
+        rows = record.get(list_key)
+        for row in rows if isinstance(rows, list) else []:
+            ident = row.get(id_key) if isinstance(row, dict) else None
+            if isinstance(ident, str):
+                key = row.get("key")
+                found.add(f"{ident}#{key}" if isinstance(key, str) and key else ident)
+    return found
 
 
 def _encodable(value):
@@ -144,7 +156,7 @@ def read_file(path, registry=None):
         if phasedoc.edited(full, data):
             found.edited_text = True
         return found
-    if any("block" in f and "no block" not in f for f in faults):
+    if any(not f.startswith("no block labelled") for f in faults):
         return _unused(name, "a phase document whose data block cannot be used", sha256_bytes(raw))
     return Input(name, "text", sha256_bytes(raw), text=text)
 
@@ -292,23 +304,23 @@ class Loaded:
                 ids = {x.get("id") for x in i.value.get("items", []) if isinstance(x, dict) and isinstance(x.get("id"), str)}
             elif i.kind in ("record", "answer"):
                 ids = {i.value["id"]} if isinstance(i.value.get("id"), str) else set()
-                ids |= row_ids(i.value)
+                ids |= row_ids(i.value, self.registry)
                 if i.value.get("schema") == "phase-issue/1":
                     ids.add(lesson_id(i.sha256))
             elif i.kind == "folder":
                 for child in i.children:
-                    ids |= self._ids_of_child(child)
+                    ids |= self._ids_of_child(child, self.registry)
             found.setdefault(i.sha256, set()).update(ids)
         return found
 
     @staticmethod
-    def _ids_of_child(child):
+    def _ids_of_child(child, registry=None):
         if child.kind == "document":
             return {x.get("id") for x in child.value.get("items", []) if isinstance(x.get("id"), str)}
         if child.kind == "catalogue":
             return {x.get("id") for x in child.value.get("items", []) if isinstance(x, dict) and isinstance(x.get("id"), str)}
         ids = {child.value["id"]} if isinstance(child.value, dict) and isinstance(child.value.get("id"), str) else set()
-        ids |= row_ids(child.value)
+        ids |= row_ids(child.value, registry)
         if isinstance(child.value, dict) and child.value.get("schema") == "phase-issue/1":
             ids.add(lesson_id(child.sha256))
         return ids

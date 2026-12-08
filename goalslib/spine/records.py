@@ -27,8 +27,8 @@ PERSON = re.compile(r"person:[A-Za-z0-9][A-Za-z0-9 ._@-]{0,98}")
 LOCATOR = re.compile(r"[A-Za-z][A-Za-z0-9+.-]{0,30}:[^\s]{1,200}")
 MAX_BYTES = 200_000
 KEYS = {
-    OUTCOME: {"schema", "item", "document", "result", "what", "values", "evidence", "by", "made_at"},
-    ISSUE: {"schema", "item", "phase", "kind", "what", "by", "made_at"},
+    OUTCOME: {"schema", "id", "item", "document", "result", "what", "values", "evidence", "by", "made_at"},
+    ISSUE: {"schema", "id", "item", "phase", "kind", "what", "by", "made_at"},
     PROPOSAL: {"schema", "id", "source", "becomes", "by", "taken_by"},
     DECISION: {"schema", "id", "about", "decision", "reason", "by", "made_at"},
 }
@@ -88,6 +88,7 @@ def form(schema, library="", id="", sha256="", document="", phase="", file="", t
     if schema == OUTCOME:
         return (f"# {OUTCOME}: what was done about one item. Written once; a correction is a new record naming the old one.\n"
                 f"schema = {_s(OUTCOME)}\n"
+                f"# id = \"\"   # optional: a plain token, so that a module can cite this record by it (without one, by its hash)\n"
                 f"document = {_s(document)}   # the data hash of the document acted on: a hint\n"
                 f"result = \"\"   # {', '.join(RESULTS)}\n"
                 f"what = \"\"   # one line; required for {' and '.join(NEEDS_WHAT)}\n"
@@ -100,6 +101,7 @@ def form(schema, library="", id="", sha256="", document="", phase="", file="", t
     if schema == ISSUE:
         return (f"# {ISSUE}: a note made on the spot when something got in the way. No analysis.\n"
                 f"schema = {_s(ISSUE)}\n"
+                f"# id = \"\"   # optional: a plain token, so that a module can cite this record by it (without one, by its hash)\n"
                 f"phase = {_s(phase)}   # the module's token, so it can be routed when no item is named\n"
                 f"kind = \"\"   # {', '.join(ISSUE_KINDS)}\n"
                 f"what = \"\"   # one line\n"
@@ -220,6 +222,8 @@ def problems(record, registry=None):
     if not isinstance(schema, str) or schema not in KEYS:
         return [f"schema is one of: {', '.join(sorted(KEYS))}"]
     found = [f"the key {_short(k)} is not one the record has" for k in sorted(record, key=str) if k not in KEYS[schema]]
+    if schema in (OUTCOME, ISSUE) and "id" in record:
+        found += _id(record)                                 # C3: optional; where it is there it is a plain token
     if schema == OUTCOME:
         found += _item_ref(record.get("item"), "item", registry)
         found += _word(record, "result", RESULTS)

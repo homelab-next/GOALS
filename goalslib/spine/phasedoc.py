@@ -16,18 +16,21 @@ from . import registry as registry_module
 from .canon import canonical, sha256, sha256_bytes
 from .text import HEX, TEXT_CAP, TOKEN, is_one_line, is_time, one_line
 
-REVISION = 2                      # the revision of part 17 this code follows (docs/contract-17.md)
+REVISION = 3                      # the revision of part 17 this code follows (docs/contract-17.md)
 SCHEMA = "phase-document/1"
 LABEL = "json phase-document/1"
 STATES = ("current", "proposed", "retired")
 CHANGES = ("added", "changed", "retired")
-CAUSES = ("upstream-item", "decision", "lesson", "proposal", "owner-line", "answer", "outcome", "issue", "ledger-row", "record")
+CAUSES = ("upstream-item", "decision", "lesson", "proposal", "owner-line", "answer", "outcome", "issue", "ledger-row", "record", "argument")
 RECORD_CAUSES = ("outcome", "issue", "ledger-row", "record")        # A4: a cause that names a handed-in record
 MEASURE_KINDS = ("mop", "moe")
 MEASURE_OPS = ("at-least", "at-most", "equals")
 LEGEND_HEADING = "### How to read this"
 PROPOSED_HEADING = "### Proposed, not applied"
-SHOWN_RESERVED = ("ID", "Kind", "What", "State", "Why")
+NOT_CARRIED_HEADING = "### Not carried from"                      # C8: followed by the name of the superseded document
+SHOWN_RESERVED = ("ID", "Kind", "What", "State", "Why", "Concerns")          # `Concerns` is the column of an item's `concerns` (C12)
+NOT_ARGUMENTS = ("case", "made_at", "out", "json", "context")           # C15: what is never in `arguments`
+ARGUMENT_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,39}")
 SHOWN_LABEL_CAP = 40
 INPUT_KINDS = ("phase-document", "record", "folder", "catalogue", "answer", "text", "unusable")
 NEEDS = ("gap", "proposal", "decision")
@@ -44,7 +47,10 @@ LISTS = ("built_from", "items", "assumptions", "gaps", "for_a_person", "changes"
 KEYS = ("schema", "library", "version", "case", "made_at", "headline", "built_from", "revised_from", "items", "assumptions",
         "gaps", "for_a_person", "changes", "proposed", "asked", "answers", "read", "unused", "suggested_timing", "text_sha256",
         "sha256")
-OPTIONAL_KEYS = ("view_of", "view_for")                  # present together, only in a view (A8)
+OPTIONAL_KEYS = ("view_of", "view_for", "supersedes", "incorporates", "not_carried", "arguments")   # the first two together, only in a view (A8); then C8
+WHY_NOT_CARRIED = ("no-longer-serves-a-goal", "done-by-record", "replaced", "superseded-by-decision", "not-re-derived")   # C8
+BY_NEEDED = ("replaced", "done-by-record", "superseded-by-decision")                 # C8: the `why` words that name what settled the item
+FROM_LABEL = "From"                                       # C8: the `shown` label of an item taken in from an incorporated document
 _TOP = {"schema": str, "library": str, "version": str, "headline": str, "text_sha256": str, "sha256": str, "view_of": str, "view_for": str}
 _NULL = type(None)
 # 17.3 "Rows": key -> (types, required). A key that is not here, a missing required key or another type makes the data unusable.
@@ -52,24 +58,28 @@ _ROW = {
     "built_from": {"name": (str, 1), "kind": (str, 1), "sha256": (str, 1), "members": (int, 0), "view_of": (str, 0)},
     "items": {"id": (str, 1), "kind": (str, 1), "text": (str, 1), "state": (str, 1), "detail": (str, 0), "group": (str, 0),
               "rests_on": (list, 1), "recommended": (bool, 0), "because": (str, 0), "legend": (bool, 0), "shown": (list, 0),
-              "measure": (dict, 0), "sha256": (str, 1), "carried": (bool, 0)},
+              "measure": (dict, 0), "beside": (list, 0), "concerns": (list, 0), "under": (list, 0), "sha256": (str, 1),
+              "carried": (bool, 0)},
     "assumptions": {"id": (str, 1), "text": (str, 1), "stands_for": (str, 1), "carried": (bool, 0)},
     "gaps": {"id": (str, 1), "text": (str, 1), "closes": (str, 1), "for": (str, 1), "question": (str, 0), "carried": (bool, 0)},
     "for_a_person": {"kind": (str, 1), "id": (str, 1), "text": (str, 1), "carried": (bool, 0)},
-    "changes": {"item": (str, 1), "change": (str, 1), "cause": (dict, 1)},
+    "changes": {"item": (str, 1), "change": (str, 1), "cause": (dict, 1), "also": (list, 0)},
     "proposed": {"id": (str, 1), "item": ((str, _NULL), 1), "change": (str, 1), "text": (str, 1), "cause": (dict, 1),
-                 "carried": (bool, 0)},
+                 "also": (list, 0), "carried": (bool, 0)},
     "asked": {"id": (str, 1), "module": (str, 1), "question": (str, 1)},
     "answers": {"asked": (str, 1), "input": (str, 1)},
     "read": {"kind": (str, 1), "input": (str, 1), "id": (str, 1), "effect": (str, 1)},
     "unused": {"name": (str, 1), "why": (str, 1), "fault": (bool, 1), "role": (str, 0)},
     "suggested_timing": {"text": (str, 1), "label": (str, 1), "carried": (bool, 0)},
 }
-_CAUSE = {"kind": (str, 1), "input": (str, 1), "id": (str, 0), "name": (str, 0)}
+_CAUSE = {"kind": (str, 1), "input": (str, 0), "id": (str, 0), "name": (str, 0)}      # `input` is needed for every kind but `argument` (C15)
+_NOT_CARRIED = {"item": (str, 1), "text": (str, 1), "why": (str, 1), "by": (str, 0)}
 _REVISED = {"name": (str, 1), "sha256": (str, 1)}
 _REST = {"input": (str, 1), "id": (str, 1)}
 _SHOWN = {"label": (str, 1), "text": (str, 1)}
-_MEASURE = {"id": (str, 1), "kind": (str, 1), "indicator": (str, 1), "target": ((int, bool, dict, _NULL), 1),
+_BESIDE = {"label": (str, 1), "text": (str, 1), "input": (str, 1), "id": (str, 0)}
+BESIDE_CUT = 200                                      # C1: a `beside` text is printed cut at this many characters, with a counted note
+_MEASURE = {"id": (str, 1), "kind": ((str, _NULL), 1), "indicator": (str, 1), "target": ((int, bool, dict, _NULL), 1),
             "target_in_words": ((str, _NULL), 1)}
 _TARGET = {"op": (str, 1), "value": (int, 1)}
 FAMILY_NAME = re.compile(r"\b[A-Z0-9]{1,16}_[0-9]{8}T[0-9]{6}Z\.md\b")
@@ -90,10 +100,14 @@ def item_sha256(item):
     list of the IDs only), recommended (false when absent), because, legend (false when absent), shown and measure; an absent key is
     null. Not the state; not the input hashes."""
     ids = sorted(row.get("id") for row in item.get("rests_on", []) if isinstance(row, dict) and isinstance(row.get("id"), str))
-    return sha256({"id": item.get("id"), "kind": item.get("kind"), "text": item.get("text"), "detail": item.get("detail"),
-                   "group": item.get("group"), "rests_on": ids, "recommended": item.get("recommended") is True,
-                   "because": item.get("because"), "legend": item.get("legend") is True, "shown": item.get("shown"),
-                   "measure": item.get("measure")})
+    pre = {"id": item.get("id"), "kind": item.get("kind"), "text": item.get("text"), "detail": item.get("detail"),
+           "group": item.get("group"), "rests_on": ids, "recommended": item.get("recommended") is True,
+           "because": item.get("because"), "legend": item.get("legend") is True, "shown": item.get("shown"),
+           "measure": item.get("measure")}
+    for key in ("concerns", "under"):                       # C12, C13: in the preimage, sorted, only where the item has them
+        if isinstance(item.get(key), list) and all(isinstance(x, str) for x in item[key]):
+            pre[key] = sorted(item[key])
+    return sha256(pre)
 
 
 def data_hash(data):
@@ -107,7 +121,7 @@ def text_hash(text):
 
 
 def new_item(id, kind, text, state="current", rests_on=(), recommended=False, because=None, detail=None, group=None,
-             carried=False, legend=False, shown=None, measure=None):
+             carried=False, legend=False, shown=None, measure=None, beside=None, concerns=None, under=None):
     """An item as a module builds it; `prepare` fills its sha256."""
     item = {"id": id, "kind": kind, "text": text, "state": state, "rests_on": [dict(row) for row in rests_on]}
     if recommended:
@@ -122,6 +136,12 @@ def new_item(id, kind, text, state="current", rests_on=(), recommended=False, be
         item["shown"] = [dict(row) for row in shown]
     if measure:
         item["measure"] = dict(measure)
+    if beside:
+        item["beside"] = [dict(row) for row in beside]
+    if concerns:
+        item["concerns"] = list(concerns)
+    if under:
+        item["under"] = list(under)
     if carried:
         item["carried"] = True
     return item
@@ -189,6 +209,8 @@ def shape_problems(data, final=True):
         found += [f"{key} is missing" for key in KEYS if key not in data]
         if ("view_of" in data) != ("view_for" in data):
             found.append("view_of and view_for are present together or not at all")
+        if (data.get("supersedes") is not None) != ("not_carried" in data):
+            found.append("not_carried is present exactly when supersedes names a document")
     for key, kind in _TOP.items():
         if key in data and not _is(data[key], kind):
             found.append(f"{key} is not a {kind.__name__}")
@@ -198,6 +220,16 @@ def shape_problems(data, final=True):
     last = data.get("revised_from")
     if last is not None:
         found += _row_problems(last, _REVISED, "revised_from") if isinstance(last, dict) else ["revised_from is not an object or null"]
+    sup = data.get("supersedes")
+    if sup is not None:
+        found += _row_problems(sup, _REVISED, "supersedes") if isinstance(sup, dict) else ["supersedes is not an object or null"]
+    if "arguments" in data and not isinstance(data["arguments"], dict):
+        found.append("arguments is not an object")
+    for key, spec in (("incorporates", _REVISED), ("not_carried", _NOT_CARRIED)):
+        if key in data and not isinstance(data[key], list):
+            found.append(f"{key} is not a list")
+        for number, row in enumerate(data[key] if isinstance(data.get(key), list) else [], 1):
+            found += _row_problems(row, spec, f"{key} row {number}") if isinstance(row, dict) else [f"{key} row {number} is not an object"]
     for key in LISTS:
         rows = data.get(key, [])
         if not isinstance(rows, list):
@@ -214,10 +246,16 @@ def shape_problems(data, final=True):
                     found += _row_problems(rest, _REST, f"{label}: rests_on") if isinstance(rest, dict) else [f"{label}: rests_on rows are objects"]
             if key in ("changes", "proposed") and isinstance(row.get("cause"), dict):
                 found += _row_problems(row["cause"], _CAUSE, f"{label}: cause")
+                for number_, more in enumerate(row.get("also") if isinstance(row.get("also"), list) else [], 1):
+                    found += _row_problems(more, _CAUSE, f"{label}: also {number_}") if isinstance(more, dict) \
+                        else [f"{label}: also rows are objects"]
             if key == "items":
                 for number_, shown in enumerate(row.get("shown") if isinstance(row.get("shown"), list) else [], 1):
                     found += _row_problems(shown, _SHOWN, f"{label}: shown row {number_}") if isinstance(shown, dict) \
                         else [f"{label}: shown rows are objects"]
+                for number_, beside in enumerate(row.get("beside") if isinstance(row.get("beside"), list) else [], 1):
+                    found += _row_problems(beside, _BESIDE, f"{label}: beside row {number_}") if isinstance(beside, dict) \
+                        else [f"{label}: beside rows are objects"]
                 if isinstance(row.get("measure"), dict):
                     found += _row_problems(row["measure"], _MEASURE, f"{label}: measure")
                     if isinstance(row["measure"].get("target"), dict):
@@ -332,6 +370,12 @@ def _cause_text(cause):
     return " ".join(part for part in (cause.get("kind"), cause.get("name"), cause.get("id")) if part)
 
 
+def causes_of(row):
+    """Every cause of a `changes` or `proposed` row: its `cause` and the further causes of `also` (C3), those that are objects."""
+    more = row.get("also") if isinstance(row.get("also"), list) else []
+    return [c for c in [row.get("cause"), *more] if isinstance(c, dict)]
+
+
 def display_order(items):
     """[(item, depth, heading)] in the order one part of section 3 prints them (17.3 "Grouping", R9, A10): first the items with no
     heading, then each heading in the order of its first item. An item whose `group` is the ID of another item of `items` is a child
@@ -366,6 +410,17 @@ def display_order(items):
     for item in items:                                # an item in a group cycle is still printed
         put(item, 0, None)
     return out
+
+
+def beside_shown(text):
+    """A `beside` text as it is printed (C1): at most 200 characters, and a counted note where it was cut."""
+    return text if len(text) <= BESIDE_CUT else f"{text[:BESIDE_CUT]} [{len(text) - BESIDE_CUT} more characters]"
+
+
+def beside_line(item):
+    """The one line printed under the tables of a group for an item that has `beside` rows (C1): `<ID>: <label>: <text>; <label>: <text>`."""
+    rows = [r for r in item.get("beside") or [] if isinstance(r, dict)]
+    return f"{item.get('id', '')}: " + "; ".join(f"{r.get('label', '')}: {beside_shown(str(r.get('text', '')))}" for r in rows)
 
 
 def _tables(items):
@@ -407,8 +462,9 @@ def _tables(items):
             if any(e[1] for e in rows):
                 note.append("an arrow marks an item grouped under the one above it")
             out += ["", f"**{', '.join(_cell(k) for k in held)}** (" + "; ".join(note) + ")", ""]
+            concerned = any(e[0].get("concerns") for e in rows)
             head = ["ID", "What"] + (["Kind"] if len(held) > 1 else []) + (["State"] if states != ["current"] else []) \
-                + (["Why"] if why else []) + [_cell(label) for label in labels]
+                + (["Why"] if why else []) + (["Concerns"] if concerned else []) + [_cell(label) for label in labels]
             body = []
             for item, depth, _ in rows:
                 line = ["\u21b3 " * depth + item.get("id", ""), item.get("text", "")]
@@ -418,10 +474,15 @@ def _tables(items):
                     line.append(item.get("state", ""))
                 if why:
                     line.append("R: " + item.get("because", "") if item.get("recommended") else "")
+                if concerned:
+                    line.append(", ".join(str(c) for c in item.get("concerns") or []))
                 mine = {r.get("label"): r.get("text") for r in item.get("shown") or [] if isinstance(r, dict)}
                 line += [mine.get(label, "") for label in labels]
                 body.append(line)
             out += _table(head, body)
+        lines = [beside_line(e[0]) for e in entries if e[0].get("beside")]
+        if lines:
+            out += [""] + lines
     return out[1:] if out and out[0] == "" else out
 
 
@@ -437,9 +498,30 @@ def _items_section(items):
     return out
 
 
+def argument_text(value):
+    """An argument's value as printed (C15): a text as it is, a number, `true` or `false`, a list joined by `, `."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, list):
+        return ", ".join(argument_text(v) for v in value)
+    return str(value)
+
+
+def arguments_line(arguments):
+    """The line of section 8 that records the arguments that shaped the document (C15): `Arguments: name: value; name: value.`"""
+    return "Arguments: " + "; ".join(f"{k}: {argument_text(arguments[k])}" for k in sorted(arguments)) + "."
+
+
+def person_gaps_line(count):
+    """The last line of section 5 (C5): how many gaps are listed under section 2 and not here."""
+    return f'{count} gap(s) for a person are listed under "Needs a person".'
+
+
 def module_line(data):
     g = data.get
-    return f"Module {g('library', '')} {g('version', '')}. Case {g('case') or 'none'}. Made {g('made_at') or 'time not given'}."
+    line = f"Module {g('library', '')} {g('version', '')}. Case {g('case') or 'none'}. Made {g('made_at') or 'time not given'}."
+    sup = g("supersedes")
+    return line + (f" Supersedes {sup.get('name', '')}." if isinstance(sup, dict) else "")      # C8
 
 
 def render_text(data):
@@ -459,12 +541,22 @@ def render_text(data):
         if rows else ["Nothing was assumed."]
     out += ["", "## 5. Gaps", ""]
     rows = g("gaps", [])
+    other = [r for r in rows if r.get("for") != "person"]
     out += _table(["ID", "Gap", "What would close it", "For"], [[r.get("id"), r.get("text"), r.get("closes"), r.get("for")]
-                                                                  for r in rows]) if rows else ["No gap."]
+                                                                  for r in other]) if other else [] if rows else ["No gap."]
+    if len(other) < len(rows):                                           # C5: a gap for a person is printed once, in section 2
+        out += (["", ] if other else []) + [person_gaps_line(len(rows) - len(other))]
     out += ["", "## 6. What changed since the last one", ""]
     last = g("revised_from")
     changes, proposed = g("changes", []), g("proposed", [])
-    if not last:
+    sup = g("supersedes")
+    if isinstance(sup, dict):                                         # C8: it starts fresh, and says what it left out of the old one
+        out.append(f"This starts fresh: it replaces {_cell(sup.get('name'))}, and nothing is compared item by item.")
+        out += ["", f"{NOT_CARRIED_HEADING} {_cell(sup.get('name'))}", ""]
+        rows = g("not_carried", [])
+        out += _table(["Item", "What it was", "Why"], [[r.get("item"), r.get("text"), r.get("why") + (f" (by {r['by']})" if r.get("by") else "")]
+                                                      for r in rows]) if rows else ["Everything that was current there is carried."]
+    elif not last:
         out.append("This is the first of its kind here: there is nothing to compare with.")
     elif not changes and not proposed:
         out.append(f"Nothing changed since {_cell(last.get('name'))}.")
@@ -492,6 +584,12 @@ def render_text(data):
                                                            for r in rows]) if rows else ["Nothing was handed in."]
     if last:
         out += ["", f"Revised from {_cell(last.get('name'))}, data hash {last.get('sha256', '')}."]
+    if isinstance(sup, dict):
+        out += ["", f"Supersedes {_cell(sup.get('name'))}, data hash {sup.get('sha256', '')}."]
+    for row in g("incorporates", []):
+        out += ["", f"Incorporates {_cell(row.get('name'))}, data hash {row.get('sha256', '')}."]
+    if g("arguments"):
+        out += ["", arguments_line(g("arguments"))]
     answers = g("answers", [])
     if answers:
         out += ["", "Answers read: " + "; ".join(f"{_cell(r.get('asked'))} ({r.get('input', '')})" for r in answers) + "."]
@@ -753,9 +851,8 @@ def machine_names():
     """The names of the machine and the account this process runs as: what a document must not say (17.8). A name of fewer
     than 4 characters, or a common word, is left out."""
     import getpass
-    import socket
     names = set()
-    for fetch in (socket.gethostname, getpass.getuser):
+    for fetch in (getpass.getuser, lambda: os.uname().nodename):     # no network or process module: the machine's name is read from the OS
         try:
             names.add(fetch())
         except Exception:
@@ -788,6 +885,16 @@ def scannable(value, path="", skip=None):
                 continue
             if key == "name":
                 skip.update(_all_strings(inner))
+                continue
+            if key == "not_carried" and isinstance(inner, list):     # C8: the old item's own words, carried
+                for row in inner:
+                    skip.update(_all_strings(row))
+                continue
+            if key == "beside" and isinstance(inner, list):          # C1: handed-in text, carried: shown as given (as printed, too)
+                for row in inner:
+                    skip.update(_all_strings(row))
+                    if isinstance(row, dict) and isinstance(row.get("text"), str):
+                        skip.add(beside_shown(row["text"]))
                 continue
             more, _ = scannable(inner, f"{path}.{key}" if path else key, skip)
             found += more
@@ -855,14 +962,132 @@ def _shown_problems(item, label, add):
             add(f"{label}: shown row {number} holds a hash-like run: that is shown only in a carried row")
 
 
+def _mode_problems(data, items, sha_in, folders, add):
+    """C8: a document that supersedes one, and one that incorporates others: what the data alone shows."""
+    sup, rev, view = data.get("supersedes"), data.get("revised_from"), "view_of" in data
+    if sup is not None and isinstance(sup, dict):
+        if not (_oneline(sup.get("name")) and HEX.fullmatch(sup.get("sha256", ""))):
+            add("supersedes needs a name and a data hash")
+        elif sup["sha256"] not in sha_in and not folders:
+            add("supersedes is not among what the document was built from")
+        if rev is not None:
+            add("a document revises one earlier document or supersedes one, never both")
+        if data.get("changes") and not view:
+            add("a document that supersedes starts fresh: its changes are empty")
+    seen = set()
+    for number, row in enumerate(data.get("not_carried", []) if isinstance(data.get("not_carried"), list) else [], 1):
+        if not isinstance(row, dict):
+            continue
+        label = f"not_carried row {number}"
+        if not _token(row.get("item")) or row["item"] in seen:
+            add(f"{label} needs the ID of an item of the superseded document, once")
+        seen.add(row.get("item"))
+        if not _oneline(row.get("text")):
+            add(f"{label} needs the old item's text in one line")
+        why = row.get("why")
+        if why not in WHY_NOT_CARRIED:
+            add(f"{label}: why is one of {', '.join(WHY_NOT_CARRIED)}")
+        if "by" in row and not _oneline(row["by"]):
+            add(f"{label}: by is one line, not empty")
+        if why in BY_NEEDED and "by" not in row:
+            add(f"{label}: {why} names what settled the item (by)")
+        if why == "replaced" and "by" in row and row["by"] not in items:
+            add(f"{label}: replaced names, in by, the ID of the new item")
+    named = set()
+    for number, row in enumerate(data.get("incorporates", []) if isinstance(data.get("incorporates"), list) else [], 1):
+        if not isinstance(row, dict):
+            continue
+        label = f"incorporates row {number}"
+        if not (_oneline(row.get("name")) and HEX.fullmatch(row.get("sha256", ""))):
+            add(f"{label} needs a name and a data hash")
+            continue
+        if (row["name"], row["sha256"]) in named:
+            add(f"{label} repeats a document")
+        named.add((row["name"], row["sha256"]))
+        if row["sha256"] in [(sup or {}).get("sha256") if isinstance(sup, dict) else None, (rev or {}).get("sha256") if isinstance(rev, dict) else None]:
+            add(f"{label} names the document this one revises or supersedes")
+        users = [i for i in items.values() if any(r.get("input") == row["sha256"] for r in i.get("rests_on", []))]
+        if not users:
+            add(f"{label}: no item rests on {_short(row['name'])}")
+        for item in users:
+            if not any(r.get("label") == FROM_LABEL and r.get("text") == row["name"] for r in item.get("shown") or [] if isinstance(r, dict)):
+                add(f"item {_short(item.get('id'))} is taken in from {_short(row['name'])}: it carries a shown row {FROM_LABEL} naming it")
+
+
+def _concerns_under_problems(item, label, add, ids):
+    """C12 and C13: `concerns` is a list of plain tokens (a `<token>:<id>` reference or a subject word), `under` a list of the IDs of
+    other items of this document, and `group`, where it is an item ID, is one of `under`."""
+    concerns = item.get("concerns")
+    if concerns is not None:
+        if not concerns:
+            add(f"{label}: concerns is present only with at least one entry")
+        for entry in concerns:
+            if not (isinstance(entry, str) and _token(entry) and (":" not in entry or re.fullmatch(r"[a-z][a-z0-9]{1,15}:.+", entry))):
+                add(f"{label}: a concern is a `<token>:<id>` reference or a plain word, one line")
+        if len(set(map(str, concerns))) != len(concerns):
+            add(f"{label}: concerns repeats an entry")
+    under = item.get("under")
+    if under is not None:
+        if not under:
+            add(f"{label}: under is present only with at least one ID")
+        for ident in under:
+            if ident == item.get("id") or ident not in ids:
+                add(f"{label}: under names {_short(ident)}, which is not another item of this document")
+        if len(set(map(str, under))) != len(under):
+            add(f"{label}: under repeats an item")
+        group = item.get("group")
+        if isinstance(group, str) and group in ids and group not in under:
+            add(f"{label}: group is an item ID and not one of under")
+
+
+def _argument_problems(data, add):
+    """C15: `arguments` is an object of names without dashes (never `case`, `made_at`, `out`, `json`, `context`) and values that are one-line
+    texts, whole numbers, booleans, or lists of those."""
+    args = data.get("arguments")
+    if not isinstance(args, dict):
+        return
+    if not args:
+        add("arguments is present only with at least one argument")
+    for name, value in args.items():
+        if not (isinstance(name, str) and ARGUMENT_NAME.fullmatch(name)) or name in NOT_ARGUMENTS:
+            add(f"argument {_short(name)} is a name without dashes, and not one the hub gives (case, made_at, out, json, context)")
+        values = value if isinstance(value, list) else [value]
+        if isinstance(value, list) and not value:
+            add(f"argument {_short(name)} is a list with something in it")
+        for one in values:
+            if not (isinstance(one, bool) or (isinstance(one, int)) or _oneline(one, empty=True)):
+                add(f"argument {_short(name)} is a one-line text, a whole number, a boolean, or a list of those")
+
+
+def _beside_problems(item, label, add):
+    """The rules of a `beside` row (C1): a label, a text and an input hash, and an `id` where the record has one."""
+    rows = item.get("beside")
+    if rows is None:
+        return
+    if not rows:
+        add(f"{label}: beside is present only with at least one row")
+    for number, row in enumerate(rows, 1):
+        if not isinstance(row, dict):
+            continue
+        name = row.get("label")
+        if not _oneline(name) or len(name) > SHOWN_LABEL_CAP:
+            add(f"{label}: beside row {number} needs a label of one to {SHOWN_LABEL_CAP} characters")
+        if not _oneline(row.get("text")):
+            add(f"{label}: beside row {number} needs its text in one line")
+        if not HEX.fullmatch(row.get("input", "")):
+            add(f"{label}: beside row {number} names its input by the 64-digit hash")
+        if "id" in row and not _oneline(row["id"]):
+            add(f"{label}: beside row {number}: id is one line, not empty")
+
+
 def _measure_problems(item, label, add):
     measure = item.get("measure")
     if not isinstance(measure, dict):
         return
     if not _token(measure.get("id")):
         add(f"{label}: a measure's id is a plain token")
-    if measure.get("kind") not in MEASURE_KINDS:
-        add(f"{label}: a measure's kind is one of {', '.join(MEASURE_KINDS)}")
+    if measure.get("kind") is not None and measure.get("kind") not in MEASURE_KINDS:
+        add(f"{label}: a measure's kind is one of {', '.join(MEASURE_KINDS)}, or null")
     if not _oneline(measure.get("indicator")):
         add(f"{label}: a measure needs its indicator in one line")
     if isinstance(measure.get("target_in_words"), str) and not _oneline(measure["target_in_words"]):
@@ -956,6 +1181,7 @@ def _data_problems(data, registry, file=None):
         if "legend" in item and item["legend"] is not True:
             add(f"{label}: legend is true or absent")
         _shown_problems(item, label, add)
+        _beside_problems(item, label, add)
         _measure_problems(item, label, add)
         if isinstance(item.get("group"), str):
             group_of[ident] = item["group"]
@@ -974,6 +1200,10 @@ def _data_problems(data, registry, file=None):
                 add(f"{label}: rests_on names a row twice")
             rows.add((rest.get("input"), rest.get("id")))
         ids.add(ident)
+    _mode_problems(data, items, sha_in, folders, add)
+    _argument_problems(data, add)
+    for ident, item in items.items():
+        _concerns_under_problems(item, f"item {_short(ident)}", add, set(items))
     for ident, group in group_of.items():
         if group in items and (items[ident].get("legend") is True) != (items[group].get("legend") is True):
             add(f"item {_short(ident)} is grouped under {_short(group)}: both are legend items or neither is")
@@ -1065,6 +1295,11 @@ def _data_problems(data, registry, file=None):
     for key in want:
         if key not in have:
             add(f"section 2 does not list {key[0]} {_short(key[1])}")
+    for gap in data.get("gaps", []):               # C5: the row of a gap for a person holds the gap and what closes it
+        row = have.get(("gap", gap.get("id")))
+        if gap.get("for") == "person" and row is not None and isinstance(row.get("text"), str) and \
+                not (_norm(gap.get("text", "")) in _norm(row["text"]) and _norm(gap.get("closes", "")) in _norm(row["text"])):
+            add(f"the row of section 2 for gap {_short(gap.get('id'))} holds the gap and what would close it")
     # changes (a view holds fewer items than the document it views: nothing is checked about its changes, A8)
     for row in ([] if view else data.get("changes", [])):
         item = row.get("item")
@@ -1085,19 +1320,26 @@ def _data_problems(data, registry, file=None):
             add(f"changes holds {_short(ident)}, which is only proposed")
     for label, rows in (("the change", [] if view else data.get("changes", [])), ("the proposed change", data.get("proposed", []))):
         for row in rows:
-            cause, name = row.get("cause"), _short(row.get("item") or row.get("id"))
-            if cause.get("kind") not in CAUSES or not HEX.fullmatch(cause.get("input", "")):
-                add(f"{label} of {name} has no cause of the kinds {', '.join(CAUSES)}")
-                continue
-            if cause["input"] not in sha_in and not folders and label == "the change":
-                add(f"the cause of {label[4:]} of {name} is not among what the document was built from")
-            if cause["kind"] not in ("answer", "outcome", "issue", "record") and not _oneline(cause.get("id")):
-                add(f"the cause of {label[4:]} of {name} says no ID")
-            if cause["kind"] == "answer" and cause.get("id") not in asked:
-                add(f"the cause of {label[4:]} of {name} is an answer to a question that was not asked")
-            for field in ("id", "name"):
-                if field in cause and not _oneline(cause[field], empty=True):
-                    add(f"the cause of {label[4:]} of {name}: {field} is one line")
+            name = _short(row.get("item") or row.get("id"))
+            if "also" in row and not row["also"]:
+                add(f"{label} of {name}: also is present only with at least one cause")
+            for cause in causes_of(row):
+                if cause.get("kind") == "argument":              # C15: no input, no id; it names an argument that is in `arguments`
+                    if set(cause) != {"kind", "name"} or cause.get("name") not in (data.get("arguments") or {}):
+                        add(f"the cause of {label[4:]} of {name} is an argument: {{kind, name}} naming one of `arguments`")
+                    continue
+                if cause.get("kind") not in CAUSES or not HEX.fullmatch(cause.get("input", "")):
+                    add(f"{label} of {name} has no cause of the kinds {', '.join(CAUSES)}")
+                    continue
+                if cause["input"] not in sha_in and not folders and label == "the change":
+                    add(f"the cause of {label[4:]} of {name} is not among what the document was built from")
+                if cause["kind"] not in ("answer", "outcome", "issue", "record") and not _oneline(cause.get("id")):
+                    add(f"the cause of {label[4:]} of {name} says no ID")
+                if cause["kind"] == "answer" and cause.get("id") not in asked:
+                    add(f"the cause of {label[4:]} of {name} is an answer to a question that was not asked")
+                for field in ("id", "name"):
+                    if field in cause and not _oneline(cause[field], empty=True):
+                        add(f"the cause of {label[4:]} of {name}: {field} is one line")
     for row in data.get("read", []):
         if row.get("kind") not in READ_KINDS or row.get("effect") not in EFFECTS or not HEX.fullmatch(row.get("input", "")) \
                 or not _oneline(row.get("id")):
@@ -1110,6 +1352,7 @@ def _data_problems(data, registry, file=None):
 
 HEADINGS = ("## 2. Needs a person", "## 3. What to do", "## 4. Assumptions", "## 5. Gaps", "## 6. What changed since the last one",
             "## 7. Asked of other modules", "## 8. What it was built from", "## 9. Data")
+_COUNT_LINE = re.compile(r'[0-9]+ gap\(s\) for a person are listed under "Needs a person"\.')
 _HEXRUN = re.compile(r"(?<![0-9A-Fa-f])[0-9a-fA-F]{7,}(?![0-9A-Fa-f])")
 
 
@@ -1155,12 +1398,27 @@ def _text_problems(data, above, skip=()):
     if len(at) == 8:
         work = lines[at[1] + 1:at[2]]
         found += _legend_problems(data.get("items", []), work, _norm)
-        found += _proposal_problems(data, work, lines[at[4] + 1:at[5]])
+        changed = lines[at[4] + 1:at[5]]
+        found += _not_carried_problems(data, changed)
+        found += _proposal_problems(data, work, _without_not_carried(changed))
+        found += _gap_problems(data, lines[at[3] + 1:at[4]])
+        for item in data.get("items", []):
+            if item.get("beside") and item.get("beside") is not None and beside_line(item) not in work:
+                found.append(f"the beside rows of {_short(item.get('id'))} are not printed as the line `ID: label: text; ...` of `What to do`")
         flat = _norm("\n".join(work))
         for item in data.get("items", []):
             for row in item.get("shown") or []:
                 if isinstance(row, dict) and not (_norm(row.get("text", "")) in flat and _norm(row.get("label", "")) in flat):
                     found.append(f"the shown row {_short(row.get('label'))} of {_short(item.get('id'))} is not in the text")
+        for item in data.get("items", []):               # C12: the concerns are the `Concerns` cell of the item's row
+            if item.get("concerns"):
+                row_ = _row_at(work, item.get("id"))
+                if row_ is None or ", ".join(map(str, item["concerns"])) not in _cells(work[row_]):
+                    found.append(f"the concerns of {_short(item.get('id'))} are not the cell `Concerns` of its row")
+        built_ = lines[at[6] + 1:at[7]]
+        if bool(data.get("arguments")) != any(x.startswith("Arguments: ") for x in built_) or \
+                (data.get("arguments") and arguments_line(data["arguments"]) not in built_):
+            found.append("`What it was built from` records the arguments as the line `Arguments: name: value; ...`, exactly when there are any")
         scan = "\n".join(lines[:at[6]])
         for string in sorted(skip, key=len, reverse=True):
             scan = scan.replace(string, "\x00").replace(string.replace("|", "\\|"), "\x00")
@@ -1186,6 +1444,51 @@ def _legend_problems(items, work, norm):
                 continue
             if (item.get("legend") is True) != (row > marks[0]):
                 found.append(f"the legend is printed after the work: {_short(item.get('id'))} is on the wrong side of `{LEGEND_HEADING}`")
+    return found
+
+
+def _without_not_carried(changed):
+    """The lines of section 6 with the block of `### Not carried from ...` left blank: its rows are old items, not changes or proposals."""
+    out, inside = [], False
+    for line in changed:
+        if line.startswith(NOT_CARRIED_HEADING):
+            inside = True
+        elif line.startswith("### "):
+            inside = False
+        out.append("" if inside else line)
+    return out
+
+
+def _not_carried_problems(data, changed):
+    """C8: a document that supersedes prints `### Not carried from <name>` once, with a row for each item of `not_carried`; any other
+    document does not print it."""
+    found = []
+    sup = data.get("supersedes")
+    marks = [n for n, line in enumerate(changed) if line.startswith(NOT_CARRIED_HEADING)]
+    if not isinstance(sup, dict):
+        return [f"`{NOT_CARRIED_HEADING}` is printed only by a document that supersedes one"] if marks else []
+    if len(marks) != 1 or changed[marks[0]] != f"{NOT_CARRIED_HEADING} {sup.get('name')}":
+        return [f"`{NOT_CARRIED_HEADING} <name>` is printed once in `What changed` by a document that supersedes one"]
+    block = changed[marks[0] + 1:]
+    end = next((n for n, line in enumerate(block) if line.startswith("### ")), len(block))
+    for row in data.get("not_carried", []):
+        if _row_at(block[:end], row.get("item")) is None:
+            found.append(f"{_short(row.get('item'))} is not carried and is not a row under `{NOT_CARRIED_HEADING}`")
+    return found
+
+
+def _gap_problems(data, section):
+    """C5: a gap is printed once. The gaps for a person are not rows of section 5; the line saying how many are listed under section 2 is
+    there when there are any, and only then."""
+    found = []
+    person = [g for g in data.get("gaps", []) if g.get("for") == "person"]
+    for gap in person:
+        if _row_at(section, gap.get("id")) is not None:
+            found.append(f"gap {_short(gap.get('id'))} is for a person: it is printed under `Needs a person` and not again in `Gaps`")
+    line = person_gaps_line(len(person))
+    counts = [x for x in section if _COUNT_LINE.fullmatch(x)]
+    if counts != ([line] if person else []):
+        found.append("the last line of `Gaps` says how many gaps for a person are listed under `Needs a person`, exactly when there are any")
     return found
 
 
@@ -1245,7 +1548,7 @@ def check(path, inputs=None, registry=None, names=None):
     if hand:
         notes.append("the text was edited by hand: it is not the text the data was made with; the data is still used")
     problems += _data_problems(data, registry, Path(path).name if isinstance(path, (str, os.PathLike)) and "\n" not in str(path) else None)
-    for kind in sorted({(data.get("library"), i.get("kind")) for i in data.get("items", [])}, key=str):
+    for kind in sorted({(data.get("library"), i.get("kind")) for i in data.get("items", []) if i.get("legend") is not True}, key=str):
         if registry.id_shape(*kind) is None:
             notes.append(f"the kind {_short(kind[1])} of {_short(kind[0])} has no ID shape in the registry: its IDs were not shape-checked")
     if screen_lines(text) > 2 * SCREEN_LINES:
@@ -1298,8 +1601,16 @@ def _input_problems(data, loaded, registry):
     # the earlier document
     docs = loaded.documents_of(token, registry)
     last = data.get("revised_from")
+    sup = data.get("supersedes")
     old = None
-    if docs and last is None:
+    superseded, others = None, docs[1:]
+    if isinstance(sup, dict):                              # C8: the superseded document is read, not revised; the others are earlier
+        hit = [d for d in docs if (d[0].sha256, d[0].name) == (sup.get("sha256"), sup.get("name"))]
+        if not hit:
+            add("supersedes is not a document of this module among the inputs")
+        else:
+            superseded, others = hit[0], [d for d in docs if d is not hit[0]]
+    elif docs and last is None:
         add("an earlier document of this module is among the inputs but revised_from is null")
     elif docs:
         if (last["sha256"], last["name"]) != (docs[0][0].sha256, docs[0][0].name):
@@ -1317,23 +1628,28 @@ def _input_problems(data, loaded, registry):
         if not rows_:
             add(f"{_short(name)} ({label}) is not listed under unused with fault: {str(fault).lower()}")
 
-    for inp, _ in docs[1:]:
+    beside_inputs = {r.get("input") for it in data.get("items", []) for r in it.get("beside") or [] if isinstance(r, dict)}
+    for inp, _ in others:
         listed(inp.name, False, "an earlier document", "earlier")
     for i in every:
         if i.kind == "unused" or i.edited_text or (i.kind == "folder" and i.fault):
             listed(i.name, True, "it could not be used, or was cut, or was edited by hand")
         if i.kind == "record":
             schema, value = i.value.get("schema"), i.value
-            if schema == "phase-outcome/1" and token != "eval":
+            if schema == "phase-outcome/1" and token != "eval" and i.sha256 not in beside_inputs and not view:
                 listed(i.name, False, "an outcome goes to EVAL")
             about = value.get("about") if isinstance(value.get("about"), dict) else {}
             if schema == "phase-decision/1" and about.get("library") == token and not _person(value.get("by")):
                 listed(i.name, False, "a decision that counts for nothing")
-    # an ID that two records hold is used by neither
+    # a proposal or a decision whose ID is empty or not a plain token is reported and not used (C10); an ID that two records hold is
+    # used by neither
     seen = {}
     for i in every:
-        if i.kind == "record" and i.value.get("schema") in ("phase-proposal/1", "phase-decision/1") and isinstance(i.value.get("id"), str):
-            seen.setdefault(i.value["id"], []).append(i)
+        if i.kind == "record" and i.value.get("schema") in ("phase-proposal/1", "phase-decision/1"):
+            if not _token(i.value.get("id")):
+                listed(i.name, True, "its ID is empty or not a plain token")
+            else:
+                seen.setdefault(i.value["id"], []).append(i)
     for ident, holders in seen.items():
         if len(holders) > 1:
             for i in holders:
@@ -1341,7 +1657,7 @@ def _input_problems(data, loaded, registry):
     # decisions among the inputs have a row under read
     rows_read = {(r.get("kind"), r.get("id")) for r in data.get("read", [])}
     for i in every:
-        if i.kind == "record" and i.value.get("schema") == "phase-decision/1" and isinstance(i.value.get("id"), str):
+        if i.kind == "record" and i.value.get("schema") == "phase-decision/1" and _token(i.value.get("id")):
             about = i.value.get("about") if isinstance(i.value.get("about"), dict) else {}
             if about.get("library") == token and len(seen.get(i.value["id"], [])) == 1 and ("decision", i.value["id"]) not in rows_read:
                 add(f"the decision {_short(i.value['id'])} is not under read")
@@ -1365,6 +1681,38 @@ def _input_problems(data, loaded, registry):
                     add(f"item {_short(item.get('id'))} rests on something that was never handed in")
             else:
                 notes.append(f"item {_short(item.get('id'))} rests on an input that is not handed in")
+    if superseded is not None:                          # C8: not_carried is exactly the current items of the old document nothing rests on
+        rested = {r.get("id") for i in data.get("items", []) for r in i.get("rests_on", []) if r.get("input") == sup.get("sha256")}
+        want = {i.get("id"): i for i in superseded[1].get("items", []) if i.get("state") == "current" and i.get("legend") is not True
+                and i.get("id") not in rested}
+        have = {r.get("item"): r for r in data.get("not_carried", [])}
+        for ident in sorted(want, key=str):
+            if ident not in have:
+                add(f"{_short(ident)} was current in the superseded document and nothing rests on it: not_carried has no row for it")
+            elif have[ident].get("text") != want[ident].get("text"):
+                add(f"the text of not_carried {_short(ident)} is the old item's text")
+        for ident in sorted(have, key=str):
+            if ident not in want:
+                add(f"not_carried holds {_short(ident)}, which is not a current item of the superseded document that nothing rests on")
+        every_id = set().union(*held.values()) if held else set()
+        for row in data.get("not_carried", []):
+            if row.get("why") in ("done-by-record", "superseded-by-decision") and row.get("by") not in every_id:
+                add(f"not_carried {_short(row.get('item'))} names, in by, a record or decision that was not handed in")
+    for row in data.get("incorporates", []):            # C8: an incorporated document was handed in (or is carried from revised_from)
+        hit = by_hash.get(row.get("sha256"))
+        if hit is not None:
+            if hit.kind != "document" or hit.name != row.get("name"):
+                add(f"incorporates names {_short(row.get('name'))}, which is not the phase document handed in with that name and hash")
+        elif old is None or row not in old.get("incorporates", []):
+            add(f"incorporates names {_short(row.get('name'))}, which was never handed in (and is not carried from revised_from)")
+    for item in data.get("items", []):                  # C1: what a `beside` row names was handed in (or is carried from `revised_from`)
+        for row in item.get("beside") or []:
+            key, ident = row.get("input"), row.get("id")
+            if key in held:
+                if ident is not None and ident not in held[key]:
+                    add(f"item {_short(item.get('id'))} has a beside row for {_short(ident)}, which its input does not hold")
+            elif old is None or row not in carried.get(item.get("id"), {}).get("beside", []):
+                add(f"item {_short(item.get('id'))} has a beside row whose input was never handed in")
     if old is not None and not view:
         problems += verify_changes(old, data, data.get("changes", []))
     # the causes
@@ -1372,78 +1720,86 @@ def _input_problems(data, loaded, registry):
                       and isinstance(a.value.get("about"), dict) and a.value.get("decision") == "accept" and _person(a.value.get("by"))}
     for table, rows_ in (("changes", [] if view else data.get("changes", [])), ("proposed", data.get("proposed", []))):
         for row in rows_:
-            cause = row.get("cause", {})
             item_id = row.get("item") or row.get("id")
             name = _short(item_id)
-            holders = _holders(by_hash, cause.get("input"))
-            if not holders:
-                if not (table == "proposed" and old is not None and row in old.get("proposed", [])):
-                    add(f"the cause of {name} is not among the inputs")
-                continue
-            wanted = cause.get("id")
-            kind = cause.get("kind")
-            applied = table == "changes"
-            if kind == "upstream-item":
-                hit = [h for h in holders if h.kind == "document" and wanted in {u.get("id") for u in h.value.get("items", [])}]
-                if row.get("change") == "retired" and applied:
-                    if hit or wanted not in {r.get("id") for r in carried.get(item_id, {}).get("rests_on", [])}:
-                        add(f"{name} is retired for {_short(wanted)}, which its input still holds or which it never rested on")
-                elif not hit:
-                    add(f"the cause of {name} names an item its input does not hold")
-            elif kind == "decision":
-                recs = [h.value for h in holders if h.kind == "record" and h.value.get("schema") == "phase-decision/1"
-                        and h.value.get("id") == wanted]
-                if not recs:
-                    add(f"the cause of {name} is a decision its input does not hold")
-                else:
-                    about = recs[0].get("about") if isinstance(recs[0].get("about"), dict) else {}
-                    if about.get("item") != item_id or about.get("library") != token:
-                        add(f"the decision cited for {name} is about another item")
-                    if applied and not _person(recs[0].get("by")):
-                        add(f"{name} follows a decision that is not a person's: it counts for nothing")
-            elif kind == "proposal":
-                recs = [h.value for h in holders if h.kind == "record" and h.value.get("schema") == "phase-proposal/1"
-                        and h.value.get("id") == wanted]
-                if not recs:
-                    add(f"the cause of {name} is a proposal its input does not hold")
-                else:
-                    becomes = recs[0].get("becomes") if isinstance(recs[0].get("becomes"), dict) else {}
-                    if applied and not _person(recs[0].get("taken_by")):
-                        add(f"{name} follows a proposal that no person took: it stays proposed")
-                    if applied and row.get("change") == "retired":
-                        add(f"a taken proposal makes an item: it is no reason to retire {name}")
-                    if becomes.get("library") != token or (becomes.get("id") and becomes["id"] != item_id and applied):
-                        add(f"the proposal cited for {name} is for another item")
-            elif kind == "lesson":
-                if not any(wanted in _lesson_ids(h) for h in holders):
-                    add(f"the lesson cited for {name} is not in its input")
-                if applied and item_id not in person_accepts:
-                    add(f"{name} changed on a lesson with no `person:` decision among the inputs: a judgement is only proposed")
-            elif kind == "owner-line":
-                texts = [h for h in holders if h.kind == "text"]
-                if applied and row.get("change") != "retired":
-                    add(f"a line of the owner's text is no reason to change {name} but to retire it: a person's proposal makes items")
-                if not texts:
-                    add(f"the cause of {name} is a line of something that is not the owner's text")
-                elif applied and (wanted in loaded.line_ids().get(texts[0].sha256, set())
-                                  or wanted not in {r.get("id") for r in carried.get(item_id, {}).get("rests_on", [])}):
-                    add(f"{name} is retired for a line its text still holds, or one it never rested on")
-            elif kind == "answer":
-                if not any(h.kind == "answer" for h in holders):
-                    add(f"the cause of {name} is an answer its input is not")
-            elif kind in RECORD_CAUSES:
-                found = [h for h in holders if h.kind in ("record", "catalogue", "answer")]
-                schema = {"outcome": "phase-outcome/1", "issue": "phase-issue/1"}.get(kind)
-                if schema:
-                    found = [h for h in found if h.value.get("schema") == schema]
-                if kind == "ledger-row":
-                    found = [h for h in found if wanted in inputs_module.row_ids(h.value)]
-                if not found:
-                    add(f"the cause of {name} names a record its input does not hold ({kind})")
-                elif kind != "ledger-row":
-                    own = found[0].value.get("id")
-                    if (wanted or None) != (own if isinstance(own, str) else None):
-                        add(f"the cause of {name} names {_short(wanted)}: a {kind} cause names the record's own id, or none where it has none")
+            for cause in causes_of(row):
+                if cause.get("kind") == "argument":
+                    continue
+                holders = _holders(by_hash, cause.get("input"))
+                if not holders:
+                    if not (table == "proposed" and old is not None and row in old.get("proposed", [])):
+                        add(f"the cause of {name} is not among the inputs")
+                    continue
+                wanted = cause.get("id")
+                kind = cause.get("kind")
+                applied = table == "changes"
+                if kind == "upstream-item":
+                    hit = [h for h in holders if h.kind == "document" and wanted in {u.get("id") for u in h.value.get("items", [])}]
+                    gone = [u for h in holders if h.kind == "document" for u in h.value.get("items", []) if u.get("id") == wanted]
+                    rested = {r.get("id") for r in carried.get(item_id, {}).get("rests_on", [])} | \
+                        {r.get("id") for r in (items.get(item_id) or {}).get("rests_on", [])}
+                    if row.get("change") == "retired" and gone and all(u.get("state") == "retired" for u in gone):
+                        if wanted not in rested:                  # C14: a retired upstream item is the cause of a retirement, if it rests on it
+                            add(f"{name} is retired for {_short(wanted)}, which it never rested on")
+                    elif row.get("change") == "retired" and applied:
+                        if hit or wanted not in {r.get("id") for r in carried.get(item_id, {}).get("rests_on", [])}:
+                            add(f"{name} is retired for {_short(wanted)}, which its input still holds or which it never rested on")
+                    elif not hit:
+                        add(f"the cause of {name} names an item its input does not hold")
+                elif kind == "decision":
+                    recs = [h.value for h in holders if h.kind == "record" and h.value.get("schema") == "phase-decision/1"
+                            and h.value.get("id") == wanted]
+                    if not recs:
+                        add(f"the cause of {name} is a decision its input does not hold")
+                    else:
+                        about = recs[0].get("about") if isinstance(recs[0].get("about"), dict) else {}
+                        if about.get("item") != item_id or about.get("library") != token:
+                            add(f"the decision cited for {name} is about another item")
+                        if applied and not _person(recs[0].get("by")):
+                            add(f"{name} follows a decision that is not a person's: it counts for nothing")
+                elif kind == "proposal":
+                    recs = [h.value for h in holders if h.kind == "record" and h.value.get("schema") == "phase-proposal/1"
+                            and h.value.get("id") == wanted]
+                    if not recs:
+                        add(f"the cause of {name} is a proposal its input does not hold")
+                    else:
+                        becomes = recs[0].get("becomes") if isinstance(recs[0].get("becomes"), dict) else {}
+                        if applied and not _person(recs[0].get("taken_by")):
+                            add(f"{name} follows a proposal that no person took: it stays proposed")
+                        if applied and row.get("change") == "retired":
+                            add(f"a taken proposal makes an item: it is no reason to retire {name}")
+                        if becomes.get("library") != token or (becomes.get("id") and becomes["id"] != item_id and applied):
+                            add(f"the proposal cited for {name} is for another item")
+                elif kind == "lesson":
+                    if not any(wanted in _lesson_ids(h) for h in holders):
+                        add(f"the lesson cited for {name} is not in its input")
+                    if applied and item_id not in person_accepts:
+                        add(f"{name} changed on a lesson with no `person:` decision among the inputs: a judgement is only proposed")
+                elif kind == "owner-line":
+                    texts = [h for h in holders if h.kind == "text"]
+                    if applied and row.get("change") != "retired":
+                        add(f"a line of the owner's text is no reason to change {name} but to retire it: a person's proposal makes items")
+                    if not texts:
+                        add(f"the cause of {name} is a line of something that is not the owner's text")
+                    elif applied and (wanted in loaded.line_ids().get(texts[0].sha256, set())
+                                      or wanted not in {r.get("id") for r in carried.get(item_id, {}).get("rests_on", [])}):
+                        add(f"{name} is retired for a line its text still holds, or one it never rested on")
+                elif kind == "answer":
+                    if not any(h.kind == "answer" for h in holders):
+                        add(f"the cause of {name} is an answer its input is not")
+                elif kind in RECORD_CAUSES:
+                    found = [h for h in holders if h.kind in ("record", "catalogue", "answer")]
+                    schema = {"outcome": "phase-outcome/1", "issue": "phase-issue/1"}.get(kind)
+                    if schema:
+                        found = [h for h in found if h.value.get("schema") == schema]
+                    if kind == "ledger-row":
+                        found = [h for h in found if wanted in inputs_module.row_ids(h.value, registry)]
+                    if not found:
+                        add(f"the cause of {name} names a record its input does not hold ({kind})")
+                    elif kind != "ledger-row":
+                        own = found[0].value.get("id")
+                        if (wanted or None) != (own if isinstance(own, str) else None):
+                            add(f"the cause of {name} names {_short(wanted)}: a {kind} cause names the record's own id, or none where it has none")
     return problems, notes
 
 

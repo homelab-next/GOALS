@@ -2,6 +2,7 @@
 # `status`: built, outline (an outline only: no code yet) or reference (the conformance kit's invented module).
 # `kinds`: the item kinds and the shape (a regular expression, whole-ID match) of each kind's IDs; an empty shape is not known yet.
 # `schemas`: the schemas the module writes, read from its own describe where it has one.
+# `citable` (optional): per record schema, the lists of the record whose rows may be cited, and the key of each row that is its ID (17.4).
 
 [[module]]
 token = "hunt"
@@ -68,12 +69,13 @@ language = "python"
 status = "built"
 title = "Strategy to tasks: a checked chain, and one tasking per task"
 aliases = ["strat2task"]
-schemas = ["s2t-outcome/1", "s2t-tasking/2"]
+schemas = ["s2t-outcome/1", "s2t-record/1", "s2t-tasking/2"]
 [module.kinds]
 strategy = "S-[0-9]{2,}"
 objective = "O-[0-9]{2,}"
 effect = "E-[0-9]{2,}"
 task = "T-[0-9]{2,}"
+word = "WORD-[a-z]+"
 
 [[module]]
 token = "learn"
@@ -118,11 +120,12 @@ language = "python"
 status = "built"
 title = "Guidance, objectives, authorities, lines of effort and strategy: records, gaps and exports"
 aliases = []
-schemas = ["goals-authorities/1", "goals-authority/1", "goals-context/1", "goals-decision/1", "goals-document/1", "goals-line/1", "goals-objective/1"]
+schemas = ["goals-authorities/1", "goals-authority/1", "goals-decision/1", "goals-document/1", "goals-line/1", "goals-objective/1"]
 [module.kinds]
 document = "DOC-[0-9]{4,}"
 objective = "OBJ-[0-9]{4,}"
 line = "LOE-[0-9]{4,}"
+goal = "GOAL-LOE-[0-9]{4,}-[OE]-[0-9]{2,}"
 authority = "AUT-[0-9]{4,}"
 decision = "DEC-[0-9]{4,}"
 
@@ -226,11 +229,11 @@ status = "built"
 title = "Effectiveness, Variances, Assessment, Ledger: how to score what was done against what was planned"
 aliases = []
 schemas = ["eval-ledger/1"]
+citable = [{schema = "eval-ledger/1", list = "row", id = "row"}, {schema = "eval-ledger/1", list = "objective", id = "row"}]
 [module.kinds]
 row = "ROW-[a-z][a-z0-9]{1,15}-[A-Za-z0-9][A-Za-z0-9._:@-]*"
 measure-row = "MEAS-[a-z][a-z0-9]{1,15}-[A-Za-z0-9][A-Za-z0-9._:@-]*"
 objective = "OBJ-[a-z][a-z0-9]{1,15}-[A-Za-z0-9][A-Za-z0-9._:@-]*"
-found = "F-[0-9a-f]{8}"
 before = "B-[0-9a-f]{8}"
 word = "WORD-(item|measure|objective)-[a-z-]+"
 rule = "RULE-[0-9]{2}"
