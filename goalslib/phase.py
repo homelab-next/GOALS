@@ -11,12 +11,12 @@ The items:
                goals are grouped under it, in order.
     goal       what is to be true by the end of the period. One for each effect a line takes in (a line that names an
                objective takes in its effects). It rests on the effect and its objective(s), sits `under` its line, carries the
-               effect's own measure with its own target, carries what the effect `concerns` (a key, for PLANS to match against
-               the libraries' items), and says who decides.
+               effect's own measure with its own target, carries what the effect and the current tasks under it `concerns` (a key, for PLANS to match
+               against the libraries' items), rests on those tasks, and says who decides.
     authority  who may decide what, by role: reference content, from `goals-authority/1` records.
 
 Nothing is invented: a goal's words are "By the end of <period>: " and the effect's own statement; its measure is the effect's;
-what it concerns is the effect's. What the chain does not hold is a gap, never a goal. What was handed in about the work done
+what it concerns is the effect's and that of its current tasks. What the chain does not hold is a gap, never a goal. What was handed in about the work done
 (an outcome's recorded value, an EVAL ledger row) is shown `beside` the goal that carries the measure: it edits no goal. What is a judgement (a lesson that suggests a change, a chain item retired upstream)
 is a `proposed` row that waits for a person.
 
