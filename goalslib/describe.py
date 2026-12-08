@@ -6,6 +6,7 @@ read-only MCP server (design 11.2).
 """
 
 from . import __version__, contract
+from .spine import REGISTRY, phasedoc
 from .answer import SECTIONS
 from .model import (CONTRACT, DECISION_WORDS, FLAGS, GATES, KIND_ORDER, LEVELS, LIBRARIES, LIST_CAP, ROWS_CAP, STANDINGS, STATES,
                     TEXT_CAP, TOKEN)
@@ -62,12 +63,38 @@ COMMANDS = (
 )
 
 # the MCP server's tools, each with the command it answers as (a find is a list with a query)
-TOOLS = (("describe", "describe"), ("find", "list"), ("gaps", "gaps"), ("get", "get"), ("list", "list"))
+TOOLS = (("describe", "describe"), ("find", "list"), ("gaps", "gaps"), ("get", "get"), ("list", "list"), ("phase", "phase"))
+
+PHASE = {
+    # contract 17.7: what `phase` says about itself
+    "inputs": ["phase-document", "record", "folder", "catalogue", "text"],
+    "item_kinds": ["goal", "line", "authority"],
+    "id_shape": {"goal": "GOAL-LOE-[0-9]{4,}-[OE]-[0-9]{2,}", "line": "LOE-[0-9]{4,}", "authority": "AUT-[0-9]{4,}"},
+    "same_thing": {
+        "goal": "the same while it rests on the same objective or effect of the chain and sits on the same line: its ID is GOAL-, "
+                "the ID of the line and the ID of the effect (an objective a line names stands for its effects); its period, "
+                "measure, concerns and wording move without making a new goal; a goal whose line no longer names its effect is "
+                "retired; one whose effect the chain retired is proposed for retirement (a person decides)",
+        "line": "the same ID: the line record's own, or the ID a taken proposal gave it, or the line of the owner's text it rests on",
+        "authority": "the same ID: the authority record's own",
+    },
+    "catalogues": ["any library's library-catalogue/1 snapshot, to check what a goal concerns (<library>:<id>)"],
+    "siblings": [],
+    "reference_content": ["goals-authority/1 (who may decide what, by role; an authority item is reference content)"],
+    "case_work": ["goals-line/1 (with the optional keys takes_in and period)", "phase-proposal/1", "phase-decision/1", "phase-outcome/1",
+                  "phase-issue/1", "phase-document/1", "eval-ledger/1"],
+    "complete_input": "the Strat2Task phase document, goals-line/1 records that name in takes_in the objectives or effects of its chain "
+                      "each line takes in and give a period (or --period), and goals-authority/1 records with an entry for the library goals",
+    "command": "phase [INPUT ...] [--case ID] [--made-at TIME] [--out DIR] [--context DIR] [--catalogue FILE]... [--period TEXT] [--json]",
+    "forms": ["outcome new LIBRARY ITEM", "issue new [LIBRARY ITEM]"],
+    "reads": {"upstream": "s2t", "also": ["learn", "eval"]},
+}
 
 
 def build():
     return {
         "schema": contract.DESCRIBE, "contract": CONTRACT,
+        "part17_revision": phasedoc.REVISION,
         "library": TOKEN, "version": __version__,
         "title": "Guidance, objectives, authorities, lines of effort and strategy: records, gaps and exports",
         "schemas": {name: dict(rule) for name, rule in SCHEMAS.items()},
@@ -88,6 +115,8 @@ def build():
             "gates": list(GATES),
             "libraries": list(LIBRARIES),
         },
+        "phase": {key: (list(value) if isinstance(value, (list, tuple)) else dict(value) if isinstance(value, dict) else value)
+                  for key, value in PHASE.items()},
         "common_arguments": ["json", "data", "context"],
         "private_inputs": ["--data", "--context", "FAMILY_PRIVATE_DIR"],
         # the private overlay: only its goals/ folder is read, only to add caution; an answer that read it is private

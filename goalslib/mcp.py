@@ -13,7 +13,7 @@ import time
 import traceback
 from collections import deque
 
-from . import __version__, context, contract, describe, serve, snapshot, text as text_mod
+from . import __version__, context, contract, describe, phasecmd, serve, snapshot, text as text_mod
 from .canon import dumps
 from .model import TOKEN
 
@@ -121,6 +121,19 @@ TOOL_LIST = [
         },
     ),
 ]
+TOOL_LIST.append(_tool(
+    "goals_phase",
+    "The phase document of this module (contract part 17), read-only: handed documents as objects (the Strat2Task phase document, "
+    "goals-line/1 records, goals-authority/1 records, phase records, an earlier GOALS document) it answers with the data of the one "
+    "document: the goals for a period, the lines they sit on and who may decide what. It invents no goal and applies nothing.",
+    {
+        "documents": {"type": "array", "items": {"type": "object"}, "maxItems": phasecmd.MAX_OBJECTS,
+                      "description": "the documents and records, each as an object"},
+        "case": {"type": "string", "maxLength": 100, "description": "the case or effort this belongs to"},
+        "made_at": {"type": "string", "description": "a real UTC time, YYYY-MM-DDTHH:MM:SSZ"},
+        "period": {"type": "string", "maxLength": 200, "description": "the period the goals are for, in the owner's words"},
+    },
+))
 TOOL_LIST.sort(key=lambda t: t["name"])
 TOOL_NAMES = {t["name"] for t in TOOL_LIST}
 TOOL_ARGS = {t["name"]: set(t["inputSchema"]["properties"]) for t in TOOL_LIST}
@@ -267,6 +280,9 @@ class Server:
         try:
             _check_unknown_args(name, arguments)
             structured = self._run_tool(name, arguments)
+            if name == "goals_phase":
+                structured, text = structured["phase_document"], "\n".join(clean(line, 1_000_000) for line in structured["text"].split("\n"))
+                return {"content": [{"type": "text", "text": text}], "structuredContent": structured, "isError": False}
             text = _text_of(structured)
             is_error = not structured.get("ok", True)
             return {
@@ -311,9 +327,24 @@ class Server:
         document, _ = serve.run(lib, command, snaps=snaps, **arguments)
         return contract.add_notes(document, self.overlay.notes)
 
+    def _phase(self, arguments):
+        """The data of the phase document for the objects handed in; the text of the document goes with it."""
+        objects = arguments.get("documents", [])
+        if not isinstance(objects, list) or len(objects) > phasecmd.MAX_OBJECTS or not all(isinstance(o, dict) for o in objects):
+            raise ToolError("bad-input", f"documents must be a list of at most {phasecmd.MAX_OBJECTS} objects")
+        case = _validate_string(arguments, "case", max_len=100)
+        made_at = _validate_string(arguments, "made_at")
+        if made_at is not None and not phasecmd.is_time(made_at):
+            raise ToolError("bad-input", "made_at must be a real UTC time, YYYY-MM-DDTHH:MM:SSZ")
+        period = _validate_string(arguments, "period", max_len=200)
+        data, text = phasecmd.from_objects(objects, case, made_at, period)
+        return {"phase_document": data, "text": text}
+
     def _run_tool(self, name, arguments):
         if name == "goals_describe":
             return describe.build()
+        if name == "goals_phase":
+            return self._phase(arguments)
         as_of = _validate_date(arguments) if "as_of" in TOOL_ARGS[name] else None
         library = self._get_library(as_of)
         if name == "goals_get":
@@ -339,6 +370,7 @@ def _command_for(name):
     mapping = {
         "goals_describe": "describe",
         "goals_get": "get",
+        "goals_phase": "phase",
         "goals_list": "list",
         "goals_find": "list",
         "goals_gaps": "gaps",

@@ -1,6 +1,6 @@
 """The goals command: describe the library, list what it holds, get one record or one part of it, list the gaps, write the
 catalogue, print a template, store records from files (add), state a person's decision on one (approve, reject), print the
-authorities (authorities) and run the invented scenarios.
+authorities (authorities), the phase document (phase) and run the invented scenarios.
 
 With --json a command prints one library-answer/1 (or the catalogue or describe document) and nothing else; a command line
 that cannot be read is then answered with the error unknown-argument. Without --json it prints a text form. Only add, approve
@@ -14,13 +14,13 @@ import os
 import sys
 import traceback
 
-from . import (catalogue, checkcmd, context, contract, decide, describe, export, intake, serve, snapshot, store, template)
+from . import (catalogue, checkcmd, context, contract, decide, describe, export, intake, phasecmd, serve, snapshot, store, template)
 from .canon import dumps
 from .model import TOKEN
 
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "examples")
 COMMANDS = ("describe", "catalogue", "get", "list", "gaps", "template", "add", "approve", "reject", "authorities",
-            "check", "scenarios")
+            "check", "scenarios", "phase", "outcome", "issue")
 
 
 class Unreadable(Exception):
@@ -82,6 +82,22 @@ def parser():
     aut.add_argument("--document", action="store_true", help="print the goals-authorities/1 document alone, not the answer")
     sub.add_parser("check", parents=[common, snaps, asof],
                    help="the independent checker over the data folder: exit 0 clean, 3 notes, 1 a problem, 2 unreadable")
+    ph = sub.add_parser("phase", parents=[snaps], help="from the Strat2Task document, the owner's lines and a period: the goals for the period")
+    ph.add_argument("inputs", nargs="*", metavar="INPUT")
+    ph.add_argument("--case", help="the case or effort this belongs to")
+    ph.add_argument("--made-at", dest="made_at", help="when this was made: a real UTC time YYYY-MM-DDTHH:MM:SSZ")
+    ph.add_argument("--out", help="write the document into this folder under its family name and print the name")
+    ph.add_argument("--context", help="the private folder; only its goals/ folder is read (else FAMILY_PRIVATE_DIR)")
+    ph.add_argument("--period", help="the period the goals are for, in the owner's words (a quarter, a year)")
+    ph.add_argument("--json", action="store_true", help="print only the data block of the document, as one canonical line")
+    for word in ("outcome", "issue"):
+        form = sub.add_parser(word, help=f"print a blank phase-{word}/1 form to fill (the form is the spine's)")
+        form.add_argument("verb", choices=["new"])
+        form.add_argument("library", nargs="?", help="the library of the item")
+        form.add_argument("item", nargs="?", help="the item's ID")
+        form.add_argument("--sha256", default="", help="the item's own hash, if known")
+        form.add_argument("--document", default="", help="(outcome) the data hash of the document acted on")
+        form.add_argument("--phase", default="", help="(issue) the module's token, so the issue can be routed")
     return top
 
 
@@ -148,8 +164,12 @@ def main(argv=None):
         return _fail(made_out, "unknown-argument", "the command line cannot be read: see goals --help", as_json)
     except SystemExit as stop:      # --help
         return stop.code or 0
-    command, as_json = args.command, args.json
+    command, as_json = args.command, getattr(args, "json", False)
     try:
+        if command in ("outcome", "issue"):
+            return phasecmd.form(command, args)
+        if command == "phase":
+            return phasecmd.run(args)
         if command == "describe":
             _emit(dumps(describe.build()) if as_json else _describe_text(describe.build()))
             return 0

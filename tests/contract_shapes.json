@@ -323,6 +323,53 @@
    "str"
   ]
  },
+ "library-answer/1 check": {
+  "": [
+   "dict"
+  ],
+  "command": [
+   "str"
+  ],
+  "cut": [
+   "bool"
+  ],
+  "data": [
+   "dict"
+  ],
+  "data.more": [
+   "int"
+  ],
+  "data.notes": [
+   "int"
+  ],
+  "data.problems": [
+   "int"
+  ],
+  "data.text": [
+   "str"
+  ],
+  "library": [
+   "str"
+  ],
+  "notes": [
+   "list"
+  ],
+  "ok": [
+   "bool"
+  ],
+  "private": [
+   "bool"
+  ],
+  "schema": [
+   "str"
+  ],
+  "trust": [
+   "NoneType"
+  ],
+  "version": [
+   "str"
+  ]
+ },
  "library-answer/1 gaps": {
   "": [
    "dict"
@@ -379,6 +426,9 @@
   ],
   "notes": [
    "list"
+  ],
+  "notes[]": [
+   "str"
   ],
   "ok": [
    "bool"
@@ -731,6 +781,9 @@
   "data.scenarios[]": [
    "dict"
   ],
+  "data.scenarios[].breaks": [
+   "int"
+  ],
   "data.scenarios[].name": [
    "str"
   ],
@@ -992,6 +1045,93 @@
   ],
   "overlay.private": [
    "bool"
+  ],
+  "part17_revision": [
+   "int"
+  ],
+  "phase": [
+   "dict"
+  ],
+  "phase.case_work": [
+   "list"
+  ],
+  "phase.case_work[]": [
+   "str"
+  ],
+  "phase.catalogues": [
+   "list"
+  ],
+  "phase.catalogues[]": [
+   "str"
+  ],
+  "phase.command": [
+   "str"
+  ],
+  "phase.complete_input": [
+   "str"
+  ],
+  "phase.forms": [
+   "list"
+  ],
+  "phase.forms[]": [
+   "str"
+  ],
+  "phase.id_shape": [
+   "dict"
+  ],
+  "phase.id_shape.authority": [
+   "str"
+  ],
+  "phase.id_shape.goal": [
+   "str"
+  ],
+  "phase.id_shape.line": [
+   "str"
+  ],
+  "phase.inputs": [
+   "list"
+  ],
+  "phase.inputs[]": [
+   "str"
+  ],
+  "phase.item_kinds": [
+   "list"
+  ],
+  "phase.item_kinds[]": [
+   "str"
+  ],
+  "phase.reads": [
+   "dict"
+  ],
+  "phase.reads.also": [
+   "list"
+  ],
+  "phase.reads.also[]": [
+   "str"
+  ],
+  "phase.reads.upstream": [
+   "str"
+  ],
+  "phase.reference_content": [
+   "list"
+  ],
+  "phase.reference_content[]": [
+   "str"
+  ],
+  "phase.same_thing": [
+   "dict"
+  ],
+  "phase.same_thing.authority": [
+   "str"
+  ],
+  "phase.same_thing.goal": [
+   "str"
+  ],
+  "phase.same_thing.line": [
+   "str"
+  ],
+  "phase.siblings": [
+   "list"
   ],
   "private_inputs": [
    "list"

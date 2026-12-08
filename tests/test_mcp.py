@@ -1,4 +1,4 @@
-"""The read-only MCP server: five tools, no tool records anything or takes a person's name, protocol on stdout only."""
+"""The read-only MCP server: six tools (five of the records, and goals_phase), no tool records anything or takes a person's name, protocol on stdout only."""
 import io
 import json
 import os
@@ -33,10 +33,10 @@ class Tools(unittest.TestCase):
     def setUp(self):
         self.server = mcp.Server(None)
 
-    def test_the_five_tools_each_read_only_and_closed_world(self):
+    def test_the_six_tools_each_read_only_and_closed_world(self):
         reply = self.server.answer(b'{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}')
         tools = reply["result"]["tools"]
-        self.assertEqual([t["name"] for t in tools], ["goals_describe", "goals_find", "goals_gaps", "goals_get", "goals_list"])
+        self.assertEqual([t["name"] for t in tools], ["goals_describe", "goals_find", "goals_gaps", "goals_get", "goals_list", "goals_phase"])
         for tool in tools:
             self.assertEqual(tool["annotations"], {"readOnlyHint": True, "openWorldHint": False})
             self.assertIs(tool["inputSchema"]["additionalProperties"], False)
@@ -44,7 +44,7 @@ class Tools(unittest.TestCase):
     def test_no_tool_records_a_decision_takes_a_name_or_a_private_folder(self):
         tools = self.server.answer(b'{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}')["result"]["tools"]
         names = {k for t in tools for k in t["inputSchema"]["properties"]}
-        self.assertEqual(names, {"query", "limit", "as_of", "id", "section", "kind", "state", "level"})
+        self.assertEqual(names, {"query", "limit", "as_of", "id", "section", "kind", "state", "level", "documents", "case", "made_at", "period"})
         for forbidden in ("by", "name", "person", "reason", "date", "data", "context", "path", "folder", "dir"):
             self.assertNotIn(forbidden, names)
         for word in ("add", "approve", "reject", "export", "authorities"):

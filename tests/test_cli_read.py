@@ -213,7 +213,7 @@ class Describe(unittest.TestCase):
                                                                    "authorities", "check", "scenarios", "add", "approve", "reject"})
         self.assertEqual({c["name"]: c["action_effect"] for c in found["commands"] if c["action_effect"] == "changes"},
                          {"add": "changes", "approve": "changes", "reject": "changes"})
-        self.assertEqual([t["name"] for t in found["tools"]], ["goals_describe", "goals_find", "goals_gaps", "goals_get", "goals_list"])
+        self.assertEqual([t["name"] for t in found["tools"]], ["goals_describe", "goals_find", "goals_gaps", "goals_get", "goals_list", "goals_phase"])
         self.assertEqual(found["vocab"]["states"], ["draft", "approved-stated", "rejected-stated", "superseded"])
 
     def test_describe_reads_no_data_folder_and_names_no_private_state(self):
