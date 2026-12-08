@@ -144,7 +144,7 @@ class Reading:
             self.gaps.append(GAP_FIELD["invisible"].format(f=field))
         if cut:
             self.gaps.append(GAP_FIELD["cut_text"].format(f=field))
-            self.cuts.append(field)
+            self.cuts.append(f"{field} is longer than {TEXT_CAP} characters")
         return line or None
 
     def date(self, field, required=False):
@@ -201,12 +201,10 @@ class Reading:
             self.gaps.append(GAP_FIELD["invisible"].format(f=field))
         if cut:
             self.gaps.append(f"cut: an entry of {field} is longer than {TEXT_CAP} characters")
-            self.cuts.append(field)
+            self.cuts.append(f"an entry of {field} is longer than {TEXT_CAP} characters")
         if len(kept) > cap:
-            said = f"cut: {len(kept) - cap} {what} not stored"
-            self.gaps.append(said)
-            self.notes.append(said)
-            self.cuts.append(field)
+            self.gaps.append(f"cut: {len(kept) - cap} {what} not stored")
+            self.cuts.append(f"{len(kept) - cap} {what} not stored")
             kept = kept[:cap]
         return kept
 
@@ -280,7 +278,7 @@ class Reading:
         if more:
             self.gaps.append(GAP["body_cut"])
             self.notes.append(GAP["body_cut"])
-            self.cuts.append("body_file")
+            self.cuts.append("the body file was cut")
 
     def unknown_keys(self):
         extra = sorted(key for key in self.doc if key not in INPUT_KEYS[self.kind])
@@ -359,10 +357,11 @@ def run(library, root, kind, files, date, snaps):
         gaps, dropped = reading.kept_gaps()
         row["gaps"] = [text.shown(g)[0] for g in gaps]
         for said in reading.notes:
-            notes.append(f"file {position} ({name}): {said}")
+            if said not in notes:
+                notes.append(said)
         if reading.cuts or dropped:
             cut_count += len(set(reading.cuts)) + bool(dropped)
-            what = sorted(set(reading.cuts)) + ([f"{dropped} gap notes"] if dropped else [])
+            what = list(dict.fromkeys(reading.cuts)) + ([f"{dropped} gap notes not stored"] if dropped else [])
             notes.append(f"cut: file {position} ({name}): {', '.join(what)}")
         if reading.content_hash in seen:
             row.update(result="duplicate", of=seen[reading.content_hash])
@@ -437,9 +436,11 @@ def run(library, root, kind, files, date, snaps):
     data = {"written": root is not None, "kind": kind, "stored": len(stored), "duplicates": duplicates,
             "unreadable": unreadable, "total": len(rows), "files": rows[:ROWS_CAP], "more": left + cut_count}
     data["text"] = _text_form(data)
-    cut = bool(left) or cut_count > 0
+    cut = bool(left) or cut_count > 0 or (snaps.cut and kind == "authority")
+    if kind == "authority":
+        notes = snaps.notes + notes           # a snapshot that could not be used is named, and the answer is incomplete
     document = contract.answer(command, data, notes=_more(notes), cut=cut, private=library.private)
-    return document, contract.exit_of(document, bool(unreadable) or cut)
+    return document, contract.exit_of(document, bool(unreadable) or cut or (snaps.problem and kind == "authority"))
 
 
 def _text_form(data):
