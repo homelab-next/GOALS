@@ -255,6 +255,15 @@ class Reconciliation(unittest.TestCase):
         self.assertIn("replaces itself", found["error"]["problems"][0])
         self.assertEqual(os.listdir(root), [])
 
+    def test_k6_a_line_that_another_file_of_the_same_add_replaces_states_no_missing_objective(self):
+        root, src = tmp(self), tmp(self)
+        one = write(src, "a.toml", 'name = "L"\nobjectives = ["OBJ-0099"]\nend_state = "Done"\n')
+        two = write(src, "b.toml", 'name = "L2"\nobjectives = ["OBJ-0099"]\nend_state = "Done"\nreplaces = "LOE-0001"\n')
+        code, found, _ = inproc(["add", "line", one, two, "--date", "2026-03-03", "--data", root])
+        rows = {r["id"]: r["gaps"] for r in found["data"]["files"]}
+        self.assertEqual(rows["LOE-0001"], [])
+        self.assertEqual(rows["LOE-0002"], ["line names missing objective OBJ-0099"])
+
     def test_k6_conflicts_count_live_authorities_only_each_named_on_both_at_most_twenty_for_one(self):
         root = tmp(self)
         put(root, authority(1, role="Role A"))

@@ -343,7 +343,7 @@ def run(library, root, kind, files, date, snaps):
     for record in store.ordered(kind):
         seen.setdefault(sha256({key: record.fields[key] for key in CONTENT_FIELDS[kind]}), record.id)
     number = store.numbers[kind]
-    rows, notes, stored, cut_count, plan = [], [], [], 0, []
+    rows, notes, stored, cut_count, plan, depends = [], [], [], 0, [], {}
     for position, path in enumerate(ordered, 1):
         name, _, withheld = _name(path)
         if withheld:
@@ -375,12 +375,20 @@ def run(library, root, kind, files, date, snaps):
         seen[reading.content_hash] = ident
         stored.append(ident)
         row.update(result="stored" if root is not None else "would-store", id=ident)
+        # the gaps that depend on other records are stated, never stored (K19)
+        depends[ident] = []
         if kind == "line":
             for obj in reading.source["objectives"]:
                 if obj not in store.records["objective"]:
-                    row["gaps"].append(GAP["line_missing"].format(x=obj))
+                    depends[ident].append(GAP["line_missing"].format(x=obj))
         if kind == "objective" and reading.source["parent_document"] not in (None, *store.records["document"]):
-            row["gaps"].append(GAP["dangling"].format(what="objective", kind="document", x=reading.source["parent_document"]))
+            depends[ident].append(GAP["dangling"].format(what="objective", kind="document",
+                                                         x=reading.source["parent_document"]))
+    # a record that another file of this call replaces is superseded when the call ends: it has no gap of this kind (K6)
+    replaced_here = {reading.source.get("replaces") for _, reading in plan}
+    for row, _ in plan:
+        if row["id"] not in replaced_here:
+            row["gaps"] += depends[row["id"]]
     if root is not None and plan:
         built = [build(reading, row["id"], date) for row, reading in plan]
         planned = []
