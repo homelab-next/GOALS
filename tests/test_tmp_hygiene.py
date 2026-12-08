@@ -1,4 +1,5 @@
 """The tests leave nothing behind: every temporary folder is made by tests.support.tmp, which removes it by its exact path."""
+import ast
 import os
 import re
 import subprocess
@@ -16,16 +17,24 @@ SLICE = ("tests.test_store", "tests.test_state", "tests.test_cli_read", "tests.t
 
 class Hygiene(unittest.TestCase):
     def test_no_test_makes_a_temporary_folder_except_through_the_helper(self):
-        pattern = re.compile(r"tempfile\.|mkdtemp|mkstemp|TemporaryDirectory|NamedTemporaryFile|/tmp/|/var/tmp")
+        """Read as code, not as text: a name, an attribute or an import of a temporary-folder maker, or a string that is a
+        place under /tmp, is a failure; a docstring or a comment that says the word is not."""
+        makers = {"tempfile", "mkdtemp", "mkstemp", "TemporaryDirectory", "NamedTemporaryFile", "gettempdir", "mktemp"}
         for path in sorted((REPO / "tests").glob("*.py")):
             if path.name in FAMILY_FILES or path.name in ("support.py", "test_tmp_hygiene.py"):
                 continue
+            tree = ast.parse(path.read_text(encoding="utf-8"))
             with self.subTest(path.name):
-                for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-                    code = line.split("#")[0]
-                    # an argument that a test hands a command as a value is not a folder it makes
-                    if pattern.search(code) and '"/tmp"' not in code:
-                        self.fail(f"{path.name}:{number}: {line.strip()}")
+                for node in ast.walk(tree):
+                    named = (node.attr if isinstance(node, ast.Attribute) else node.id if isinstance(node, ast.Name)
+                             else [a.name.split(".")[0] for a in node.names] if isinstance(node, ast.Import)
+                             else [node.module or ""] if isinstance(node, ast.ImportFrom) else None)
+                    names = named if isinstance(named, list) else [named]
+                    if makers.intersection(n for n in names if n):
+                        self.fail(f"{path.name}:{node.lineno} uses a temporary-folder maker")
+                    if (isinstance(node, ast.Constant) and isinstance(node.value, str)
+                            and re.match(r"(/tmp|/var/tmp)/", node.value)):
+                        self.fail(f"{path.name}:{node.lineno} names a place under /tmp")
 
     def test_a_slice_of_the_suite_leaves_the_temporary_folder_empty(self):
         work = tmp(self)

@@ -80,12 +80,11 @@ class TempGuard(unittest.TestCase):
                 if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value.startswith(PLACES):
                     self.fail(f"{name} line {node.lineno} names a temporary place")
 
-    def test_the_one_helper_registers_cleanup(self):
+    def test_the_one_helper_is_the_suites(self):
         tree = ast.parse((TESTS / "lintdata.py").read_text(encoding="utf-8"))
         fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "tmp")
-        calls = [n.func.attr for n in ast.walk(fn) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)]
-        self.assertIn("addCleanup", calls)
-        self.assertIn("mkdtemp", calls)
+        imports = [(n.module, a.name) for n in ast.walk(fn) if isinstance(n, ast.ImportFrom) for a in n.names]
+        self.assertEqual(imports, [("support", "tmp")])
 
 
 if __name__ == "__main__":

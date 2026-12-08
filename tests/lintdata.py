@@ -15,18 +15,14 @@ import copy
 import hashlib
 import json
 import os
-import shutil
-import tempfile
 
 AS_OF = "2026-12-08"
 
 
 def tmp(test):
-    """The one helper that makes a temporary folder: a unique name from mkdtemp, removed by its exact path at cleanup."""
-    base = "/dev/shm" if os.path.isdir("/dev/shm") and os.access("/dev/shm", os.W_OK) else None
-    path = tempfile.mkdtemp(prefix="goalslint-", dir=base)
-    test.addCleanup(shutil.rmtree, path, True)
-    return path
+    """The suite's one helper (tests.support.tmp) as a path text: a unique folder, removed by its exact path at cleanup."""
+    from .support import tmp as made
+    return str(made(test))
 
 
 def canon(value):
