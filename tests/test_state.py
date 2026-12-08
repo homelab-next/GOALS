@@ -137,7 +137,8 @@ class Gaps(unittest.TestCase):
         put(root, authority(2, role="role  a"))                                          # the same role, read as one line
         put(root, authority(3, role="Role B"))
         d = derive(root)
-        self.assertEqual(d.conflicts, {"AUT-0001": ["AUT-0003"], "AUT-0002": ["AUT-0003"], "AUT-0003": ["AUT-0001", "AUT-0002"]})
+        self.assertEqual({i: d.conflicts_of(i) for i in ("AUT-0001", "AUT-0002", "AUT-0003")},
+                         {"AUT-0001": ["AUT-0003"], "AUT-0002": ["AUT-0003"], "AUT-0003": ["AUT-0001", "AUT-0002"]})
         a = d.store.records["authority"]["AUT-0003"]
         self.assertIn("conflict: AUT-0001 and AUT-0003 cover (library, gate, scope) with different roles", d.gaps(a))
         self.assertEqual(d.state["AUT-0001"], d.state["AUT-0003"])
@@ -148,13 +149,15 @@ class Gaps(unittest.TestCase):
         put(root, authority(2, role="B", decisions=[{"library": "clear", "gate": "two-person", "scope": "scenario approval"}]))
         put(root, authority(3, role="C", decisions=[{"library": "hunt", "gate": "approve", "scope": "scenario approval"}]))
         put(root, authority(4, role="D", decisions=[{"library": "clear", "gate": "approve", "scope": "other"}]))
-        self.assertEqual(derive(root).conflicts, {})
+        d = derive(root)
+        self.assertEqual([d.conflicts_of(r.id) for r in d.store.ordered("authority")], [[]] * len(d.store.ordered("authority")))
 
     def test_a_replaced_authority_conflicts_with_nothing(self):
         root = tmp(self)
         put(root, authority(1, role="A"))
         put(root, authority(2, role="B", replaces="AUT-0001"))
-        self.assertEqual(derive(root).conflicts, {})
+        d = derive(root)
+        self.assertEqual([d.conflicts_of(r.id) for r in d.store.ordered("authority")], [[]] * len(d.store.ordered("authority")))
 
 
 class Trust(unittest.TestCase):

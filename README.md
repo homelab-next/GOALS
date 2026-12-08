@@ -2,6 +2,110 @@
 
 GOALS: Guidance, Objectives, Authorities, Lines, Strategy.
 
-**Status: design only.** Nothing is built yet. `docs/design.md` is the design for the first slices and `docs/decisions.md` the decisions it rests on. `docs/outline.md` is a first draft for the owner to review: it states what this library is for, what it owns, its records, its boundaries with the sibling libraries (HUNT, CLEAR, HARDEN, ASSESS, Strat2Task, and the new LEARN, ASQ, LOADOUT and GOALS) and a staged build plan. Like the other libraries it will produce plans and records only and will take no action.
+**GOALS takes no action.** It keeps records and prints. An authority record says who MAY decide, at which gate, over which
+scope and until when; it never lowers a library's gate, and GOALS never resolves two authorities that disagree: it reports both.
+`approved-stated` is a claim written in a file by someone who typed a name: it is not an authenticated decision and nothing is
+done because of it.
+
+**Status: usable for exercises only. It has not been reviewed by a person.** Stages A and B of the design (`docs/design.md`) are
+built: the five records (document, objective, line of effort, authority, decision), `add` from TOML files read as hostile input,
+`approve` and `reject` as stated claims, the state derived on every read, the gaps in their exact wording, the two exports
+(`goals-context/1` for Strat2Task, `goals-authorities/1`), reference checks against catalogue snapshots, the private overlay and
+the read-only MCP server. Not built: authenticated decisions (the host's work, so `approved` and `rejected` do not exist yet), the
+independent checker (`goalslib/checkhook.py` is the one place it will be wired in), the importer for Word, PowerPoint and PDF (that
+is Strat2Task's), chain building or link suggestion (also Strat2Task's), the scheduled review agent, a web interface. Real content
+lives in your own data folder, never in this repository, which ships invented examples.
+
+GOALS is the content library for strategy and guidance in the family: the documents that set direction, the objectives an
+organisation commits to with their measures, the lines of effort that group them, and the roles that may decide or approve.
+No network contact, no credentials, no change to any system. Python 3.11 or later, standard library only. Package `goalslib`,
+command `goals`, token `goals`.
+
+## Use
+
+Every command takes `--json` (print the `library-answer/1` document), `--data DIR` (a data folder of stored records; without it
+the invented examples shipped in `goalslib/data/examples` are read and a writing command is a dry run) and `--context DIR`.
+
+```sh
+goals describe --json
+goals list
+goals list --state approved-stated --kind document --json
+goals list --query detection
+goals get DOC-0001
+goals get DOC-0002 --as-of 2026-06-01
+goals get OBJ-0001 --section measures --json
+goals get DEC-0002   # outweighed by the later decision DEC-0003, still served
+goals gaps --as-of 2026-06-01
+goals catalogue --json
+goals template objective
+goals add objective goalslib/data/inputs/obj-1.toml --date 2026-01-02   # a dry run: nothing is written without --data
+goals add authority goalslib/data/inputs/aut-3.toml --catalogue goalslib/data/catalogues/hunt-example.json --date 2026-01-02 --json
+goals approve OBJ-0002 --by "Reviewer Two" --date 2026-03-12   # a dry run
+goals reject OBJ-0002 --by "Reviewer Two" --date 2026-03-12 --reason "Too broad." --json
+goals reject OBJ-0002 --by "Reviewer Two" --date 2026-03-12   # exit 1: a reject needs a reason
+goals export --for strat2task --as-of 2026-06-01 --json
+goals authorities --for clear --as-of 2026-06-01
+goals authorities --as-of 2026-06-01 --json
+goals get DOC-9999   # exit 2: an unknown ID, with the nearest valid IDs
+goals scenarios
+```
+
+Exit codes: 0 done; 3 served but incomplete (a damaged or odd data folder, a stale decision or reference, a cut, an unreadable
+file); 1 refused (a reject with no reason, a decision on a replaced record, a name the private folder does not allow, two files of
+one ID); 2 input not known or unreadable (an unknown ID, a data folder that cannot be read, a command line that cannot be read).
+A gap is never an error: `gaps` exits 0. A traceback never reaches standard output.
+
+## The records
+
+A data folder holds one JSON file for each record, written once and never edited by the library: `documents/DOC-NNNN.json` (and
+its Markdown body `DOC-NNNN-body.md`), `objectives/OBJ-NNNN.json`, `lines/LOE-NNNN.json`, `authorities/AUT-NNNN.json`,
+`decisions/DEC-NNNN.json`. A change is a NEW record that names the old one in `replaces`. IDs are the highest number plus one; a
+gap is kept. Nothing computed is stored: state, flags, trust and a decision's standing are derived on every read.
+
+| State | What makes it |
+|---|---|
+| `draft` | no decision counts |
+| `approved-stated`, `rejected-stated` | the winning decision (the non-stale one with the later date, then the higher number) bound to the record's current hash says so |
+| `superseded` | another record of the kind names it in `replaces`; a decision on it counts for nothing |
+
+Beside the state, with `--as-of D`: `review-due` (a document's `review_date` before D), `lapsed` (an authority's `valid_until`
+before D), `not-yet-valid` (its `valid_from` after D). Without `--as-of` none is checked and the answer says so. A decision
+written against another version of its record is stale and counts for nothing. Trust words are `skeleton`, `drafted`, `reviewed`,
+`tested`; nothing a file says can make a record more than `drafted`.
+
+## Add
+
+`goals add document|objective|line|authority FILE... --date D --data DIR` reads TOML (or JSON) files a person filled from
+`goals template KIND` as hostile input. Only an unreadable file is turned away (not TOML or JSON, not a table, a `schema` that is
+not the kind's, too large, a link, not there); every other fault is a gap note or a default stored on the record (`gap_notes`,
+`defaults`). An authority names a ROLE, never a person. A document's `body_file` is a plain file name beside the TOML file: it is
+read as hostile text (at most 100,000 bytes, then cut and said), cleaned of control characters and stored beside the record with
+its hash. The same content is not stored twice. At most 100 files, 50 measures, 50 objectives to a line and 50 decision entries
+are read; every cut is counted (exit 3). A reference `<token>:<id>` in a scope is checked against `--catalogue` snapshots
+(`library-catalogue/1` files, read as hostile data): one exact match is `references_checked`, none or several is a gap, no snapshot
+is a `defaults` row.
+
+## Decisions, gaps and exports
+
+`goals approve ID --by NAME --date D` and `goals reject ID --by NAME --date D --reason TEXT` write a `goals-decision/1` bound to
+ONE record's hash. A typed name proves nothing, so every output says it is a claim written in a file. `goals gaps [--as-of D]`
+states every gap in the design's words: an objective with no parent document or no measure, a document with no objective, a line
+that names a missing objective, an authority with no issuing document, a level with no records, two authorities that cover one
+(library, gate, scope) with different roles, a lapsed authority, a record past its review date. `goals export --for strat2task`
+prints `goals-context/1`; `goals authorities [--for TOKEN]` prints `goals-authorities/1`, with lapsed, not-yet-valid, unapproved
+and replaced authorities listed apart and never as valid. Both only print: a person or the host places the file.
+
+Text from a record is read as one printable line (a tab is a space), at most 1000 characters, before it is shown; a cut is noted.
+It then goes through the danger screen (`goalslib/danger.py`): a text that plainly is a trap, or imitates the placeholder
+`[withheld: ...]`, is shown as `[withheld: <class>]` and the note names the field. See `docs/context.md` for the private overlay
+(`goals/roles.toml`: which person holds which role, which can only refuse a name) and `docs/testing.md` for the suite.
+
+## Documents
+
+`docs/design.md` is the design, `docs/decisions.md` the decisions it rests on, `docs/outline.md` the first outline,
+`docs/contract.md` the family's shared contract (copied unchanged), `docs/notes.md` the points the design left open and how they
+were settled in the build, `docs/context.md` the private overlay, `docs/testing.md` the tests.
+
+Tests: `python3 -m unittest discover -t . -s tests`.
 
 Licence: Apache-2.0.
