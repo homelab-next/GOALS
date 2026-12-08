@@ -563,6 +563,20 @@ class Command(Case):
         data, _, code = make([broken], made_at=fx.T2)
         self.assertEqual((code, goals(data)), (3, []))
 
+    def test_context_and_catalogue_hand_snapshots_in_and_the_private_folder_is_read_only(self):
+        ctx = tmp(self)
+        (ctx / "goals" / "catalogues").mkdir(parents=True)
+        snap = REPO / "goalslib" / "data" / "catalogues" / "hunt-example.json"
+        shutil.copy(snap, ctx / "goals" / "catalogues" / "hunt.json")
+        before = sorted(p.name for p in ctx.rglob("*"))
+        code, out, err = run(["phase", *map(str, self.paths), "--made-at", T, "--period", fx.PERIOD, "--context", str(ctx), "--json"])
+        self.assertEqual(code, 0, err)
+        self.assertIn("hunt.json", {b["name"] for b in json.loads(out)["built_from"]})
+        self.assertEqual(sorted(p.name for p in ctx.rglob("*")), before)
+        code, out, _ = run(["phase", *map(str, self.paths), "--made-at", T, "--catalogue", str(snap), "--json"])
+        self.assertIn("hunt-example.json", {b["name"] for b in json.loads(out)["built_from"]})
+        self.assertEqual(run(["phase", "--catalogue", str(self.dir / "nope.json")])[0], 2)
+
     def test_the_export_toward_strat2task_is_retired_and_authorities_stays(self):
         self.assertEqual(run(["export", "--for", "strat2task"])[0], 2)
         self.assertEqual(run(["authorities", "--json"])[0], 0)
