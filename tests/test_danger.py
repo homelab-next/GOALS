@@ -41,7 +41,7 @@ class Classes(unittest.TestCase):
         self.assertEqual(danger.withheld("a plain sentence about renamed binaries"),
                          ("a plain sentence about renamed binaries", None))
 
-    def test_plain_lesson_prose_passes(self):
+    def test_plain_prose_passes(self):
         for plain in ("The strategy names a review date and an owner.", "A step that looks at behaviour.",
                       "Detect an intrusion within one working day", "Median time to detect: under 8 hours", ""):
             with self.subTest(plain):

@@ -39,16 +39,16 @@ def _envelope(command, ok, private, trust, notes, cut):
 
 
 def answer(command, data, *, trust=None, notes=(), cut=False, private=False):
-    cut = cut or any(n.startswith("cut:") for n in notes)    # a note that says something was cut is a cut (L38)
+    cut = cut or any(n.startswith("cut:") for n in notes)    # a note that says something was cut is a cut (G31, G37)
     if cut and isinstance(data, dict) and not data.get("more"):
-        # a cut is counted (L30, L38): `more` is what was left out; where a text or a list inside one record was cut, each cut
+        # a cut is counted (G31, G37): `more` is what was left out; where a text or a list inside one record was cut, each cut
         # the notes name counts one
         data = {**data, "more": max(1, len([n for n in notes if n.startswith("cut:")]))}
     return {**_envelope(command, True, private, trust, notes, cut), "data": _plain(data)}
 
 
 def add_notes(document, notes):
-    """Put more notes on an answer that is ok; a note that says something was cut makes it a cut, counted (L30, L38)."""
+    """Put more notes on an answer that is ok; a note that says something was cut makes it a cut, counted (G31, G37)."""
     if not document.get("ok") or not notes:
         return document
     document["notes"] = document["notes"] + [_plain(n) for n in notes]

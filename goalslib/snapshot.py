@@ -4,7 +4,7 @@ The schema is checked first and the library must be a plain token. Only `library
 `id` and `sha256` are used; nothing else in the file is kept, so no text of it is ever shown. The hash must be the hash of the
 content (contract part 9), so a hand-edited snapshot is not believed. A file larger than SNAPSHOT_BYTES, or an item list longer
 than SNAPSHOT_IDS_CAP, is cut and counted. A snapshot that cannot be read is named in the notes, counts as not supplied, and
-makes the answer served incomplete (exit 3). An item whose ID could never be named in a lesson (a character outside
+makes the answer served incomplete (exit 3). An item whose ID could never be named in a scope (a character outside
 `A-Z a-z 0-9 . _ : @ -`, so a look-alike letter too), whose hash is not a sha256, or that two items share, is skipped and
 counted: an ID is only ever matched exactly.
 """
