@@ -14,25 +14,6 @@ from .test_phase import by_id, goals, make, shown
 
 HUB = fx.HUB
 HAVE_HUB = fx.HUB_SAME_REVISION
-# the rules of revision 2 of the kit; a later revision may add rules that a library built to revision 2 does not meet
-RULES_R2 = ("same-bytes", "text-from-data", "input-order", "missing-input-is-a-gap", "bad-path-is-exit-2", "out-needs-made-at",
-            "never-overwrites", "exit-codes", "document-passes-check", "second-call-changes-nothing", "changes-are-exact",
-            "every-change-has-a-cause", "outcome-never-edits-an-item", "describe-says-17-7", "legend-after-the-work",
-            "no-wording-workaround", "a-view-is-not-a-case-document", "checkers-agree", "no-path-machine-or-account")
-
-
-def registry_with_goal():
-    """HUB's registry as vendored, with the kind `goal` added to GOALS's entry: HUB's registry does not list it yet. Only used to
-    show that, with the kind listed, the independent checker finds nothing to note."""
-    from goalslib.spine.registry import Registry
-    mine = dict(REGISTRY.modules["goals"])
-    mine["kinds"] = {**mine["kinds"], "goal": phase_shape()}
-    return Registry([mine if m["token"] == "goals" else m for m in REGISTRY.modules.values()])
-
-
-def phase_shape():
-    from goalslib import describe
-    return describe.PHASE["id_shape"]["goal"]
 
 
 class Case(unittest.TestCase):
@@ -78,14 +59,11 @@ class Checks(Case):
     def test_every_document_passes_the_independent_checker_alone_and_with_its_inputs(self):
         sys.path.insert(0, str(HUB))
         self.addCleanup(sys.path.remove, str(HUB))
-        reg = registry_with_goal()
+        reg = REGISTRY
         for doc, given in self.documents():
             with self.subTest(doc=doc.name, inputs=len(given)):
                 self.assertEqual(self.judge(doc, reg=reg), ([], []))
                 self.assertEqual(self.judge(doc, given, reg=reg), ([], []))
-                problems, notes = self.judge(doc)                   # with HUB's registry as it is: only the kind `goal` is noted
-                self.assertEqual(problems, [])
-                self.assertTrue(all("'goal' of 'goals' has no ID shape" in n for n in notes), notes)
 
     @unittest.skipUnless(HAVE_HUB, "HUB is not beside this repository, or follows another revision of part 17")
     def test_a_proposal_whose_words_are_done_applied_and_accepted_is_shown_as_given_and_passes(self):
@@ -99,7 +77,7 @@ class Checks(Case):
         inputs = [fx.UP1, self.dir / "owner" / "lines.txt", prop]
         doc = self.write(inputs)
         self.assertIn(said, doc.read_text(encoding="utf-8"))
-        self.assertEqual(self.judge(doc, inputs, registry_with_goal()), ([], []))
+        self.assertEqual(self.judge(doc, inputs, REGISTRY), ([], []))
 
     def test_the_text_is_the_text_the_hash_covers_and_nothing_above_the_data_names_a_path_or_a_machine(self):
         _, text, _ = make(self.paths, period=fx.PERIOD)
@@ -123,13 +101,14 @@ class Kit(Case):
         fx.write(changed / "lines", "LOE-0001.json", {**rec, "name": "Detect and respond fast", "period": "the second quarter of 2027"})
         work = tmp(self)
         results = conformance.run([sys.executable, "-B", "-m", "goalslib"], self.paths, work,
-                                  changed=[changed / fx.UP1.name, changed / "lines", changed / "authorities"], registry=registry_with_goal(),
+                                  changed=[changed / fx.UP1.name, changed / "lines", changed / "authorities"], registry=REGISTRY,
                                   env={"PYTHONPATH": str(REPO)})
         named = {r.name: r for r in results}
-        for rule in RULES_R2:
+        self.assertEqual(set(conformance.RULES) - {"supersede-lists-what-it-left-out"} - set(named), set())
+        for rule in conformance.RULES:
             if rule in named:
                 self.assertTrue(named[rule].ok, f"{rule}: {named[rule].detail}")
-        self.assertTrue(set(RULES_R2[:-1]) <= set(named))
+        self.assertIn("beside-does-not-edit-an-item", named)
 
     def test_hubs_describe_check_accepts_ours(self):
         sys.path.insert(0, str(HUB))
@@ -140,25 +119,23 @@ class Kit(Case):
 
 
 class Registry(unittest.TestCase):
-    """What HUB's registry needs for `goals`: the kind `goal` and its ID shape. The records and the other kinds are listed already."""
+    """What HUB's registry says for `goals`: the records, and the kinds `goal`, `line` and `authority` with their ID shapes."""
 
-    def test_the_registry_lists_goals_line_and_authority_records_and_kinds_and_not_the_kind_goal(self):
+    def test_the_registry_lists_goals_line_and_authority_records_and_the_kinds_goal_line_and_authority(self):
         entry = REGISTRY.modules["goals"]
         self.assertTrue({"goals-line/1", "goals-authority/1"} <= set(entry["schemas"]))
-        self.assertEqual({k for k in ("line", "authority") if k in entry["kinds"]}, {"line", "authority"})
-        self.assertNotIn("goal", entry["kinds"])
+        self.assertTrue({"goal", "line", "authority"} <= set(entry["kinds"]))
+        self.assertEqual(entry["kinds"]["goal"], "GOAL-LOE-[0-9]{4,}-[OE]-[0-9]{2,}")
 
     @unittest.skipUnless(HAVE_HUB, "HUB is not beside this repository, or follows another revision of part 17")
     def test_describe_phase_equals_hubs_registry_entry_for_the_kinds_it_lists(self):
-        import re
         text = (HUB / "hublib" / "data" / "registry.toml").read_text(encoding="utf-8")
         from goalslib import describe
         said = describe.PHASE["id_shape"]
         block = text.split('token = "goals"')[1].split("[[module]]")[0]
-        for kind in ("line", "authority"):
+        for kind in ("goal", "line", "authority"):
             self.assertIn(f'{kind} = "{said[kind]}"', block)
-        if re.search(r'^goal = ', block, re.M):                       # once HUB lists it, the two must be equal
-            self.assertIn(f'goal = "{said["goal"]}"', block)
+        self.assertEqual(set(said), {"goal", "line", "authority"})
 
 
 class Mcp(Case):

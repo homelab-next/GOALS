@@ -21,7 +21,7 @@ BASE = REPO / "goalslib" / "data" / "phase-examples"
 UP1, UP2 = BASE / "upstream" / "S2T_20261210T090000Z.md", BASE / "upstream" / "S2T_20261217T090000Z.md"
 TD, T1, T2 = "2026-12-11T09:00:00Z", "2026-12-12T09:00:00Z", "2026-12-18T09:00:00Z"
 CASE = "C-EXAMPLE"
-REVISION = 2          # the revision of part 17 the vendored spine follows
+REVISION = 3          # the revision of part 17 the vendored spine follows
 # HUB (read only): a checkout beside this repository, or the one GOALS_HUB names. Its checker and its kit are held against this
 # library only where HUB follows the same revision of part 17: a HUB that has moved on judges a newer contract.
 HUB = Path(os.environ.get("GOALS_HUB") or REPO.parent / "HUB")
@@ -125,29 +125,47 @@ def decision(folder, item, sha, word="reject", reason="The owner moved this goal
     return write(folder, name, "\n".join(body) + "\n")
 
 
+def outcome(folder, goal, sha, measure, value, name="outcome.toml", ident="out-weekly-check", made_at="2026-12-15T10:00:00Z"):
+    """A `phase-outcome/1` about a goal that records the value of its measure (a whole number)."""
+    body = ['schema = "phase-outcome/1"', f'id = "{ident}"', 'result = "partly"', 'what = "The weekly check was made once."',
+            'by = "person:a.rivera"', f'made_at = "{made_at}"', "", "[item]", 'library = "goals"', f'id = "{goal}"', f'sha256 = "{sha}"', "",
+            "[[values]]", f'measure = "{measure}"', f"value = {value}", 'how = "the weekly check"']
+    return write(folder, name, "\n".join(body) + "\n")
+
+
+def ledger(folder, item, score="partly", name="ledger.toml", row=None, key=None):
+    """An EVAL ledger (`eval-ledger/1`) with one scored row about `item` (a measure ID or a goal's ID)."""
+    body = ['schema = "eval-ledger/1"', 'guide = "' + "0" * 64 + '"', "", "[[row]]", f'row = "{row or "ROW-goals-" + item}"', f'item = "{item}"',
+            f'score = "{score}"']
+    if key:
+        body.append(f'key = "{key}"')
+    return write(folder, name, "\n".join(body) + "\n")
+
+
 def chain_document(folder, objectives=2, effects_each=1, name="S2T_20261210T090000Z.md", made_at="2026-12-10T09:00:00Z", measure=True,
-                   statement=None, retired=(), suggested=(), target=1, without_measure=()):
-    """A Strat2Task-shaped phase document made with the vendored spine, in the shape Strat2Task's real one has (read from its
-    shipped example): objectives `O-nn`, effects `E-nn` grouped under their objective with `detail` `up=O-nn;concerns=...` and a
-    `measure` of kind moe, a task under each effect, one legend item. `statement(id)` says an effect's words."""
-    items, n_eff = [phasedoc.new_item("S-01", "strategy", "A strategy.", carried=True, shown=[{"label": "Status", "text": "confirmed"}])], 0
+                   statement=None, retired=(), proposed=(), target=1, without_measure=()):
+    """A Strat2Task-shaped phase document made with the vendored spine, in the shape Strat2Task's real one has (revision 3, read from
+    its shipped example): objectives `O-nn` under the strategy, effects `E-nn` under their objective and the strategy (`under`, with
+    `group` the nearest) with `concerns` and a `measure` of kind moe, a task under each effect, one legend item. A record no
+    person confirmed is in state `proposed`. `statement(id)` says an effect's words."""
+    items, n_eff = [phasedoc.new_item("S-01", "strategy", "A strategy.", carried=True)], 0
     for o in range(1, objectives + 1):
         oid = f"O-{o:02d}"
-        items.append(phasedoc.new_item(oid, "objective", f"Objective {o} is met.", carried=True, detail="up=S-01",
-                                       shown=[{"label": "Serves", "text": "S-01"}, {"label": "Status", "text": "confirmed"}]))
+        items.append(phasedoc.new_item(oid, "objective", f"Objective {o} is met.", carried=True, group="S-01", under=["S-01"],
+                                       state="proposed" if oid in proposed else "current"))
         for _ in range(effects_each):
             n_eff += 1
             eid = f"E-{n_eff:02d}"
             said = statement(eid) if statement else f"Effect {n_eff} holds on every workstation."
             row = {"id": f"measure-{n_eff}", "kind": "moe", "indicator": "count at the weekly check", "target": target,
                    "target_in_words": None}
-            shown = [{"label": "Concerns", "text": f"hunt:T{1000 + n_eff}.001, workstations"}, {"label": "Status",
-                     "text": "suggested" if eid in suggested else "confirmed"}]
-            items.append(phasedoc.new_item(eid, "effect", said, state="retired" if eid in retired else "current", carried=True,
-                                           detail=f"up={oid};concerns=hunt:T{1000 + n_eff}.001,workstations", group=oid, shown=shown,
+            state = "retired" if eid in retired else "proposed" if eid in proposed else "current"
+            items.append(phasedoc.new_item(eid, "effect", said, state=state, carried=True, group=oid, under=[oid, "S-01"],
+                                           concerns=[f"hunt:T{1000 + n_eff}.001", "workstations"],
                                            measure=row if measure and eid not in without_measure else None))
-            items.append(phasedoc.new_item(f"T-{n_eff:02d}", "task", f"Do the work of effect {n_eff}.", carried=True,
-                                           detail=f"up={eid};role=PD-WRL-001;concerns=hunt:T{1000 + n_eff}.001", group=eid))
+            items.append(phasedoc.new_item(f"T-{n_eff:02d}", "task", f"Do the work of effect {n_eff}.", carried=True, group=eid,
+                                           under=[eid, oid, "S-01"], concerns=[f"hunt:T{1000 + n_eff}.001"],
+                                           shown=[{"label": "Role", "text": "Threat Analysis"}]))
     data = {"library": "s2t", "version": "0.1.0", "case": CASE, "made_at": made_at, "headline": "A chain.", "built_from": [],
             "revised_from": None, "items": items, "assumptions": [], "gaps": [], "changes": [], "proposed": [], "asked": [], "answers": [],
             "read": [], "unused": [], "suggested_timing": []}

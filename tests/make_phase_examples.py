@@ -40,7 +40,9 @@ def build(dest):
     drop = next(i for i in data["items"] if i["id"] == "GOAL-LOE-0002-E-02")
     learn = fx.learn_document(inputs, goal["id"])
     decided = fx.decision(inputs, drop["id"], drop["sha256"])
-    code, out, err = run(["phase", str(first), str(fx.UP2), str(learn), str(decided), "--case", fx.CASE, "--made-at", fx.T2,
+    recorded = fx.outcome(inputs, goal["id"], goal["sha256"], goal["measure"]["id"], 0)
+    scored = fx.ledger(inputs, goal["measure"]["id"])
+    code, out, err = run(["phase", str(first), str(fx.UP2), str(learn), str(decided), str(recorded), str(scored), "--case", fx.CASE, "--made-at", fx.T2,
                           "--out", str(documents)])
     assert code == 0, err
     return dest

@@ -1,0 +1,7 @@
+schema = "eval-ledger/1"
+guide = "0000000000000000000000000000000000000000000000000000000000000000"
+
+[[row]]
+row = "ROW-goals-unexplained-scheduled-tasks"
+item = "unexplained-scheduled-tasks"
+score = "partly"

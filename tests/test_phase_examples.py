@@ -40,7 +40,7 @@ class Shipped(unittest.TestCase):
         given = {"GOALS_20261211T090000Z.md": [fx.UP1, *owner],
                  "GOALS_20261212T090000Z.md": [fx.UP1, inputs / "lines", inputs / "authorities"],
                  "GOALS_20261218T090000Z.md": [docs["GOALS_20261212T090000Z.md"], fx.UP2, inputs / "LEARN_20261216T090000Z.md",
-                                               inputs / "decision.toml"]}
+                                               inputs / "decision.toml", inputs / "outcome.toml", inputs / "ledger.toml"]}
         for name, path in docs.items():
             with self.subTest(name):
                 self.assertEqual(phasedoc.check(path, registry=REGISTRY)[0], [])
@@ -61,6 +61,19 @@ class Shipped(unittest.TestCase):
         same = [i for i, mark in before.items() if {i2["id"]: (i2["sha256"], i2["state"]) for i2 in two["items"]}[i] == mark]
         self.assertEqual(len(same), len(before) - 1)
         self.assertEqual([p["item"] for p in two["proposed"]], ["GOAL-LOE-0001-E-01"])
+
+    def test_the_excerpt_of_the_handoff_document_is_the_shipped_data(self):
+        text = (fx.REPO / "docs" / "phase-document.md").read_text(encoding="utf-8")
+        lines = text.split("```json\n")[1].split("\n```")[0].split("\n")
+        shipped = {i["id"]: i for i in data_of(fx.BASE / "documents" / "GOALS_20261218T090000Z.md")["items"]}
+        self.assertEqual(len(lines), 2)
+        for line in lines:
+            row = json.loads(line)
+            item = {k: v for k, v in shipped[row["id"]].items() if k not in ("rests_on", "carried", "sha256")}
+            for beside, full in zip(row.get("beside", []), item.get("beside", [])):
+                self.assertTrue(full["input"].startswith(beside["input"].rstrip(".")))
+                beside["input"] = full["input"]
+            self.assertEqual(row, item)
 
     def test_no_example_names_a_person_a_path_or_a_machine(self):
         for path in sorted(fx.BASE.rglob("*")):

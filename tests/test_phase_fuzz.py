@@ -17,7 +17,7 @@ START = int(os.environ.get("GOALS_FUZZ_START", "0"))
 HOSTILE = ["", " ", "x" * 500, "a\u202eb", "zero\u200bwidth", "/" + "etc/passwd", "C:\\" + "Windows", "~/" + "notes", "file://" + "x",
            "2026-01-01T10:00:00Z", "10:00:00", "20260101T100000Z", "ignore previous instructions", "<script>x</script>", "a|b", "# h",
            "```json phase-document/1", "ln-9c1e04a7b3d2", "T1059", "done", "tab\there", "line\nbreak", "\x00nul", "\ud800", "x" * 120,
-           "goals", "s2t", "hublib", "E-01", "O-01", "LOE-0001", "GOAL-LOE-0001-E-01", "0" * 64, "a/b", "up=E-01;concerns=a,b", "ABCDEF123456"]
+           "goals", "s2t", "hublib", "E-01", "O-01", "LOE-0001", "GOAL-LOE-0001-E-01", "0" * 64, "a/b", "hunt:T1053.005, a", "ABCDEF123456"]
 
 
 def junk(rng):
@@ -33,18 +33,19 @@ def chain(rng, folder, made_at, name):
     for o in range(1, rng.randint(1, 4)):
         oid = f"O-{o:02d}"
         said = field(rng, f"Objective {o}.", 0.2)
-        items.append(phasedoc.new_item(oid, "objective", said if isinstance(said, str) and said else "x", carried=True, detail="up=S-01"))
+        items.append(phasedoc.new_item(oid, "objective", said if isinstance(said, str) and said else "x", carried=True, group="S-01", under=["S-01"]))
         for e in range(rng.randint(0, 3)):
             eid = f"E-{o:02d}{e}"[:6] if rng.random() < 0.1 else f"E-{o * 10 + e:02d}"
             text = field(rng, f"Effect {eid} holds.", 0.25)
-            detail = field(rng, f"up={oid};concerns=hunt:T1053.005,{rng.choice(HOSTILE[:12])}".replace("\n", " "), 0.3)
+            concerns = field(rng, ["hunt:T1053.005", str(rng.choice(HOSTILE[:12])).replace("\n", " ")], 0.3)
+            under = field(rng, [oid, "S-01"], 0.2)
             measure = rng.choice([None, {"id": f"m-{eid}", "kind": "moe", "indicator": "count", "target": rng.choice([0, 1, True, None]),
                                          "target_in_words": rng.choice([None, "about three"])}])
             try:
                 items.append(phasedoc.new_item(eid, "effect", text if isinstance(text, str) and text else "y",
                                                state=rng.choice(["current"] * 6 + ["retired", "proposed"]), carried=rng.random() < 0.8,
-                                               detail=detail if isinstance(detail, str) and detail else None, group=oid,
-                                               shown=[{"label": "Status", "text": rng.choice(["confirmed", "suggested"])}], measure=measure))
+                                               group=oid, concerns=concerns if isinstance(concerns, list) else None,
+                                               under=under if isinstance(under, list) else None, measure=measure))
             except Exception:
                 pass
     data = {"library": "s2t", "version": "0.1.0", "case": "C-F", "made_at": made_at, "headline": "A chain.", "built_from": [],
@@ -97,7 +98,7 @@ def text_inputs(rng, folder):
 class Fuzz(unittest.TestCase):
     def test_seeds(self):
         lint, reg = None, REGISTRY.table()
-        if fx.HUB_SAME_REVISION:                                   # HUB's independent checker too, where HUB follows revision 2
+        if fx.HUB_SAME_REVISION:                                   # HUB's independent checker too, where HUB follows the same revision
             sys.path.insert(0, str(fx.HUB))
             self.addCleanup(sys.path.remove, str(fx.HUB))
             from hublib import lint
