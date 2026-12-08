@@ -14,9 +14,10 @@ from . import phasedoc, registry as registry_module
 from .canon import plain, sha256, sha256_bytes
 from .text import norm
 
-MAX_BYTES = phasedoc.MAX_BYTES
+LIMITS = phasedoc.SIZE_LIMITS                 # 17.4: the size limit of each kind of input
+MAX_BYTES = LIMITS["phase-document"]
 MAX_MEMBERS = 1000
-MAX_RECORD = 200_000
+MAX_RECORD = LIMITS["record"]
 KINDS = ("document", "record", "folder", "catalogue", "answer", "text", "unused")
 ROW_KIND = {"document": "phase-document", "unused": "unusable"}   # the names of 17.4 in `built_from`
 RECORD_KINDS = ("record", "document", "catalogue", "answer")
@@ -122,9 +123,11 @@ def _from_value(name, raw, value, registry=None):
 def read_file(path, registry=None):
     path = Path(path)
     name = path.name
+    suffix = path.suffix.lower()
+    cap = LIMITS["catalogue"] if suffix in (".json", ".toml") else LIMITS["phase-document"]      # the most any file of its suffix may be
     try:
-        if path.stat().st_size > MAX_BYTES:
-            return _unused(name, f"too large (the limit is {MAX_BYTES} bytes)")
+        if path.stat().st_size > cap:
+            return _unused(name, f"too large (the limit is {cap} bytes)")
         raw = path.read_bytes()
     except OSError:
         return _unused(name, "cannot be read")
@@ -134,10 +137,7 @@ def read_file(path, registry=None):
         return _unused(name, "not text", sha256_bytes(raw))
     if "\x00" in text:
         return _unused(name, "not text", sha256_bytes(raw))
-    suffix = path.suffix.lower()
     if suffix in (".json", ".toml"):
-        if len(raw) > MAX_RECORD:
-            return _unused(name, f"too large for a record (the limit is {MAX_RECORD} bytes)", sha256_bytes(raw))
         try:
             if suffix == ".json":
                 value = phasedoc.loads(text)
@@ -147,8 +147,11 @@ def read_file(path, registry=None):
                 value = plain(tomllib.loads(text))
         except (ValueError, RecursionError):
             return _unused(name, "cannot be read as " + suffix[1:].upper(), sha256_bytes(raw))
-        return _from_value(name, raw, plain(value), registry)
-    full, data, faults, _ = phasedoc.read(text)
+        found = _from_value(name, raw, plain(value), registry)
+        if len(raw) > MAX_RECORD and found.kind != "catalogue":
+            return _unused(name, f"too large for a record (the limit is {MAX_RECORD} bytes)", sha256_bytes(raw))
+        return found
+    full, data, faults, _ = phasedoc.read(raw)               # bytes, never a text: a one-line text is not a file name (D3)
     if data is not None:
         if data.get("sha256") != phasedoc.data_hash(data):
             return _unused(name, "a phase document whose data was edited by hand", sha256_bytes(raw))
@@ -158,6 +161,8 @@ def read_file(path, registry=None):
         return found
     if any(not f.startswith("no block labelled") for f in faults):
         return _unused(name, "a phase document whose data block cannot be used", sha256_bytes(raw))
+    if len(raw) > LIMITS["text"]:
+        return _unused(name, f"too large for a text (the limit is {LIMITS['text']} bytes)", sha256_bytes(raw))
     return Input(name, "text", sha256_bytes(raw), text=text)
 
 
@@ -242,12 +247,13 @@ class Loaded:
         """{data hash: data} of every phase document handed in, those in a folder too."""
         return {i.sha256: i.value for i in self._all() if i.kind == "document"}
 
-    def documents_of(self, token, registry=None):
-        """The documents of one module (a token or its alias), newest by made_at first: [(Input, data)]."""
+    def documents_of(self, token, registry=None, exclude=()):
+        """The documents of one module (a token or its alias), newest by made_at first: [(Input, data)]. `exclude`: data hashes left out,
+        the documents the module incorporates (D10): an incorporated plan is read and used and is never `revised_from`."""
         registry = registry or self.registry or registry_module.default()
         mine = registry.find(token)
         found = [(i, i.value) for i in self._all() if i.kind == "document" and not i.is_view()
-                 and registry.find(i.value.get("library")) is mine]
+                 and registry.find(i.value.get("library")) is mine and i.sha256 not in exclude]
         return sorted(found, key=lambda pair: (pair[1].get("made_at") or "", pair[0].sha256), reverse=True)
 
     def records(self, schema):

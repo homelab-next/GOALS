@@ -196,12 +196,15 @@ language = "python"
 status = "built"
 title = "Rank and link planned work and print a plan: records, gaps and a plan document"
 aliases = []
-schemas = ["plans-criteria/1", "plans-decision/1", "plans-item/1", "plans-outcome/1", "plans-plan/1"]
+schemas = ["plans-criteria/1", "plans-decision/1", "plans-item/1", "plans-limits/1", "plans-outcome/1", "plans-plan/1"]
 [module.kinds]
 item = "PLN-[0-9]{4,}"
 criteria = "CRT-[0-9]{4,}"
 outcome = "OUT-[0-9]{4,}"
 decision = "DEC-[0-9]{4,}"
+step = "STEP-[0-9]{4,}"
+collection = "COL-[0-9]{4,}"
+limit = "LIM-[0-9]{4,}"
 
 [[module]]
 token = "dissect"
@@ -234,7 +237,6 @@ citable = [{schema = "eval-ledger/1", list = "row", id = "row"}, {schema = "eval
 row = "ROW-[a-z][a-z0-9]{1,15}-[A-Za-z0-9][A-Za-z0-9._:@-]*"
 measure-row = "MEAS-[a-z][a-z0-9]{1,15}-[A-Za-z0-9][A-Za-z0-9._:@-]*"
 objective = "OBJ-[a-z][a-z0-9]{1,15}-[A-Za-z0-9][A-Za-z0-9._:@-]*"
-before = "B-[0-9a-f]{8}"
 word = "WORD-(item|measure|objective)-[a-z-]+"
 rule = "RULE-[0-9]{2}"
 
