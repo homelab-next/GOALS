@@ -11,8 +11,10 @@ done because of it.
 built: the five records (document, objective, line of effort, authority, decision), `add` from TOML files read as hostile input,
 `approve` and `reject` as stated claims, the state derived on every read, the gaps in their exact wording, the two exports
 (`goals-context/1` for Strat2Task, `goals-authorities/1`), reference checks against catalogue snapshots, the private overlay and
-the read-only MCP server. Not built: authenticated decisions (the host's work, so `approved` and `rejected` do not exist yet), the
-independent checker (`goalslib/checkhook.py` is the one place it will be wired in), the importer for Word, PowerPoint and PDF (that
+the read-only MCP server (600 calls a minute at most), and the independent checker (`goalslib/lint.py`, written from the
+design alone, importing nothing of the library): every write is checked before it is kept, and `goals check` runs it over a
+data folder. Not built: authenticated decisions (the host's work, so `approved` and `rejected` do not exist yet), the
+importer for Word, PowerPoint and PDF (that
 is Strat2Task's), chain building or link suggestion (also Strat2Task's), the scheduled review agent, a web interface. Real content
 lives in your own data folder, never in this repository, which ships invented examples.
 
@@ -55,7 +57,9 @@ goals scenarios
 Exit codes: 0 done; 3 served but incomplete (a damaged or odd data folder, a stale decision or reference, a cut, an unreadable
 file); 1 refused (a reject with no reason, a decision on a replaced record, a name the private folder does not allow, two files of
 one ID); 2 input not known or unreadable (an unknown ID, a data folder that cannot be read, a command line that cannot be read).
-A gap is never an error: `gaps` exits 0. A traceback never reaches standard output.
+A gap is never an error: `gaps` exits 0. `goals check` exits 0 clean, 3 with only notes, 1 with a hard problem (the problems are
+in the answer's error), 2 when the folder cannot be read. A write the checker refuses (a parent-objective cycle, a record that
+replaces itself, a `valid_from` after `valid_until`, ...) exits 1 with its reasons and stores nothing. A traceback never reaches standard output.
 
 ## The records
 
@@ -95,7 +99,15 @@ states every gap in the design's words: an objective with no parent document or 
 that names a missing objective, an authority with no issuing document, a level with no records, two authorities that cover one
 (library, gate, scope) with different roles, a lapsed authority, a record past its review date. `goals export --for strat2task`
 prints `goals-context/1`; `goals authorities [--for TOKEN]` prints `goals-authorities/1`, with lapsed, not-yet-valid, unapproved
-and replaced authorities listed apart and never as valid. Both only print: a person or the host places the file.
+and replaced authorities listed apart and never as valid. Both only print: a person or the host places the file. Each is the
+`data` of the answer; `--document` prints the document alone.
+
+## Check
+
+`goals check [--data DIR] [--catalogue FILE]... [--as-of D]` runs the independent checker (`python3 -m goalslib.lint --data DIR`
+is the same checker on its own). A reference to a record that is not stored is a gap, never a problem; a hash that does not
+recompute, a stored `state`, a decision naming a missing record, a cycle, a body file changed after it was stored and a gate word
+other than `approve` or `two-person` are problems. The shipped examples check clean.
 
 Text from a record is read as one printable line (a tab is a space), at most 1000 characters, before it is shown; a cut is noted.
 It then goes through the danger screen (`goalslib/danger.py`): a text that plainly is a trap, or imitates the placeholder

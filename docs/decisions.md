@@ -31,3 +31,32 @@ Date: 2026-12-07. These override the outline where they differ. The design (docs
 - From the earlier material reuse the strategy, objective and measure fields by kind; authorities as records are new.
 - The private overlay already exists as one private repository for the family; GOALS reads only its `goals/` subfolder: which PERSON holds which
   role (never in public data), catalogue snapshots, added caution only. Real content lives in the owner's data folder (`--data DIR`).
+
+## Rulings of the reconciliation
+
+Made 2026-12-08 when the library (stages A and B), the independent checker (`goalslib/lint.py`), the shipped examples and the design
+were set side by side. The design is amended where these say so; docs/notes.md says who was wrong in each (K1 to K20) and folds the
+builder's 30 points and the checker's 21 into one list. Each has a test in tests/test_rulings.py.
+
+- K1. `content_hash` is the SHA-256 of the canonical JSON of the content fields of design 1.1.1 (what a person gave), and only those.
+- K2. A decision's `target_sha256` is the SHA-256 of the whole record over the keys its schema defines. One definition; a decision bound to anything else is stale.
+- K3. A gap never changes an exit code (`gaps` exits 0); exit 3 is a cut, a stale item, a file left out or a damaged folder.
+- K4. `gaps` lists lapsed, not-yet-valid and review-due records against an as-of date; without one it says they were not checked.
+- K5. A reference to a record that is not stored (`parent_document`, `parent_objective`, `issued_by`) is the gap `<what> names missing <kind> <ID>`; the record is stored. Only a cycle (a parent-objective chain, a replaces chain, a record that replaces itself) is a hard problem. A `replaces` naming nothing stored is a note.
+- K6. Conflicts: authorities that are not replaced, whatever their state or window; at most 20 named for one authority, the rest counted in a `cut:` note. A superseded record has no gaps and counts for no other record's gap.
+- K7. An export is the `data` of a `library-answer/1`; `--document` prints it alone. The checker accepts both.
+- K8. `goals-authorities/1` has `not_yet_valid` and `superseded` lists beside `authorities`, `lapsed` and `unapproved`.
+- K9. `generated` is the as-of date or null: nothing reads a clock.
+- K10. `--for TOKEN` keeps the authorities with an entry of that library and prints only those entries.
+- K11. An `issued` that was not given is null with the gap note `required field missing: issued`.
+- K12. The body cap is 100,000 bytes of content and the one final line feed. A byte that is not UTF-8 is stored as a replacement of three bytes, so the stored content is cut at the cap too.
+- K13. `valid_from` after `valid_until` is refused by the checker; `add` refuses it with that reason, nothing stored.
+- K14. A `<token>:<id>` is a reference when the token is a family token or a snapshot was given for it.
+- K15. A record shows its derived gaps, then its stored gap notes, once each. An `add` names only the gaps of its design row.
+- K16. Only `data.text`, the text form of a section, holds line feeds.
+- K17. `gaps` carries the stated note when it shows a stated state.
+- K18. A checked record is shown `fresh` only with a snapshot of its library on the read.
+- K19. A gap that depends on another record (a line naming a missing objective, a dangling reference) is never stored on the record.
+- K20. The MCP server limits tool calls to 600 a minute (the one clock it reads); the 601st is refused as `rate-limited`.
+- Every write is checked by the independent checker before it is kept: the folder as it would be after the write is checked, and a write that would ADD a hard problem is refused with exit 1, the checker's reasons in the answer, nothing written. A problem the folder already had is not the write's. `goals check` runs the checker over a folder.
+

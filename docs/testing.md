@@ -15,22 +15,27 @@ and every test makes its folders through `tests/support.py`).
 | `test_store`, `test_state`, `test_cli_read`, `test_contract`, `test_mcp` | the records, the computed states and flags, the read commands, the family's shared contract test (copied unchanged but for its two path lines), the MCP server |
 | `test_intake`, `test_intake_hostile`, `test_snapshot`, `test_decide` | each write command: every row of the design's tables, hostile input, the body file, the reference check, refusals |
 | `test_context`, `test_export` | the private overlay; `goals-context/1` and `goals-authorities/1` |
-| `test_rulings` | one test for each family ruling (LEARN's R1 to R21) that GOALS applies, and for each point of `docs/notes.md` that a test can hold |
+| `test_rulings` | one test for each family ruling (LEARN's R1 to R21) that GOALS applies, for each ruling of the reconciliation (K1 to K20), and for each point of `docs/notes.md` that a test can hold |
 | `test_examples`, `make_examples.py` | the shipped example folder is made by running the library; a test makes it again and compares the bytes |
-| `test_scenarios` | the eleven scenarios of `goalslib/data/scenarios/` |
+| `test_scenarios` | the eleven scenarios of `goalslib/data/scenarios/`, each judged by the checker and broken at least eight ways |
+| `test_lint`, `test_lint_independent`, `test_lint_leaf_mutation`, `lintdata.py` | the independent checker, written from the design alone |
 | `test_fuzz`, `randomgoals.py` | the seeded fuzz |
 | `test_bounds` | the caps of the design (100 files, 50 measures, 1000 characters, 20 gap notes, 20,000 snapshot items, the body, the MCP text) in time and size, with 3 times slack |
 | `test_docs` | every README command runs and says the exit it says; the README says what is and is not built; no private data anywhere in the repository |
 
 ## The checker
 
-The independent checker (design 13.1) is written by another author, from the design alone, in another working copy. It is NOT in
-this repository yet. `goalslib/checkhook.py` is the one place it will be wired in: `check_before_write(folder_view)` is called
-once by every writing command, with the folder as it would be after the write (a dict of each file's place to its text), and a
-non-empty answer refuses the write (exit 1). `tests/test_intake.py` holds the tests of the hook itself (called once per write,
-never on a read, refusal writes nothing). Until the checker is wired in, no test here compares the library with an independent
-statement of the design: the shown state of a record is only compared with `goalslib/state.py`, so where the design is wrong the
-same way for both, nothing fails.
+The independent checker (design 13.1) is `goalslib/lint.py`, written by another author from the design alone: standard library
+imports only, no `goalslib` import (an AST test holds that), and its tests (`test_lint`, `test_lint_independent`,
+`test_lint_leaf_mutation`) build their folders by hand in `lintdata.py`, which states the hashes again. The library wires it in
+twice: `goalslib/checkhook.py` runs it on the folder as it would be after a write and refuses a write that would ADD a hard
+problem (`tests/test_intake.py` holds the tests of the hook), and `goals check` runs it over a folder.
+
+The two statements of the design are held together by tests: every `--json` answer a test gets (`tests/support.py`, `inproc` and
+`run_json`) goes through `lint.check_answer` and every export through `lint.check_export`, so the states and flags shown equal
+`lint.derive_states` and the gaps listed equal `lint.derive_gaps`; the shipped examples lint clean (exit 0, no note); each scenario
+is judged by the checker and then broken at least eight ways on a copy (`goalslib/breaks.py`), every break refused; the fuzz lints
+the folder after every command. `test_rulings` holds one test for each ruling of the reconciliation (K1 to K20).
 
 ## The fuzz
 
@@ -38,7 +43,7 @@ same way for both, nothing fails.
 words, planted instructions, command shapes, hidden and look-alike characters, texts and lists over their caps, files that are
 not TOML, JSON files, body files up to the cap, catalogue snapshots good and bad) and drives them through `add`, `approve` and
 `reject`, and reads them back with `get`, `list`, `gaps`, `export` and `authorities`, in a temporary folder. For every seed: no
-traceback and no internal fault; no exit 1 for honest or merely odd input; and the same seed in another folder stores the same
+traceback and no internal fault; no exit 1 for honest or merely odd input except a write the checker refuses, with its reasons; the folder lints without a hard problem after every command; and the same seed in another folder stores the same
 bytes and prints the same answers.
 
     GOALS_FUZZ=N         how many seeds (default 120, about 15 seconds)
@@ -49,7 +54,7 @@ same files.
 
 ## What the tests do NOT prove
 
-- That the design is right. Nothing independent of the builder's reading of it is in the suite yet (see above).
+- That the design is right. The checker is a second reading of it, not a proof; where both read it wrong the same way, nothing fails.
 - That a decision was made by the person it names. A decision is a claim written in a file; nothing authenticates it. No test can.
 - That the danger screen catches every trap. It names what plainly is one and is no judge of meaning; a text it passes is still
   data that a person reads.

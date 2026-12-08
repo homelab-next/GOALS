@@ -1,6 +1,6 @@
 GOALS: Guidance, Objectives, Authorities, Lines, Strategy — design of the first slices
 
-Date: 2026-12-07. Status: design for stages A and B. Package `goalslib`, command `goals`, token `goals`.
+Date: 2026-12-07, amended 2026-12-08 by the reconciliation (docs/decisions.md, "Rulings of the reconciliation"). Status: design for stages A and B; usable for exercises only, not reviewed by a person. Package `goalslib`, command `goals`, token `goals`.
 Python 3.11+, standard library only. Apache-2.0.
 
 Sources: the family's shared contract, the decisions in `docs/decisions.md` and the outline. This design overrides the
@@ -65,7 +65,7 @@ A guidance or strategy document, stored as JSON. Fields:
 | `level` | string | `strategic`, `operational`, or `tactical`; an unknown level is kept as `other` with a note |
 | `title` | string | the document title, max 1000 characters, folded to a single printable line |
 | `issuer` | string | the role or organisation that issued the document, max 1000 characters |
-| `issued` | string | `YYYY-MM-DD`, the date the document was issued |
+| `issued` | string or null | `YYYY-MM-DD`, the date the document was issued; null when not given, with the gap note `required field missing: issued` |
 | `review_date` | string or null | `YYYY-MM-DD`, or null |
 | `body_file` | string or null | the file name of the Markdown body, relative to the record's directory |
 | `body_sha256` | string or null | SHA-256 of the body file's bytes, or null when no body file |
@@ -73,9 +73,24 @@ A guidance or strategy document, stored as JSON. Fields:
 | `defaults` | list of strings | every default applied, each with exact wording |
 | `gap_notes` | list of strings | notes about missing or stale evidence |
 | `created` | string | `YYYY-MM-DD`, supplied by the caller |
-| `content_hash` | string | SHA-256 of the canonical JSON of the document's fields |
+| `content_hash` | string | SHA-256 of the canonical JSON of the document's content fields (1.1.1) |
 
 A document record holds NO `state` field and NO `trust_status` field. Both are computed on every read (section 5).
+
+#### 1.1.1 The two hashes (one definition each)
+
+`content_hash` is over what a person gave: the content fields, as stored, and no other key. It is not over the id, the date
+written, the defaults, the gap notes or the check against a snapshot, so the same content twice has one hash (the duplicate is
+found). The canonical JSON is keys sorted, no white space, UTF-8, no NaN. The content fields are:
+
+- `content_hash` of a document is the SHA-256 of the canonical JSON of these fields: `level`, `title`, `issuer`, `issued`, `review_date`, `body_sha256`, `replaces`.
+- `content_hash` of an objective is the SHA-256 of the canonical JSON of these fields: `statement`, `level`, `parent_document`, `parent_objective`, `measures`, `replaces`.
+- `content_hash` of a line is the SHA-256 of the canonical JSON of these fields: `name`, `objectives`, `end_state`, `replaces`.
+- `content_hash` of an authority is the SHA-256 of the canonical JSON of these fields: `role`, `decisions`, `issued_by`, `valid_from`, `valid_until`, `delegable`, `replaces`.
+
+The hash a decision binds to (1.5) is another value: the SHA-256 of the whole stored record over the keys its schema defines
+(every field of its table, `content_hash` included; a key added by hand is not defined and changes nothing). The checker accepts
+these two and no other reading of either.
 
 ### 1.2 `goals-objective/1`
 
@@ -94,7 +109,7 @@ An objective record, stored as JSON. Fields:
 | `defaults` | list of strings | every default applied, each with exact wording |
 | `gap_notes` | list of strings | notes about missing or stale evidence |
 | `created` | string | `YYYY-MM-DD`, supplied by the caller |
-| `content_hash` | string | SHA-256 of the canonical JSON of the objective's fields |
+| `content_hash` | string | SHA-256 of the canonical JSON of the objective's content fields (1.1.1) |
 
 An objective record holds NO `state` field. State is computed on every read (section 5).
 
@@ -113,7 +128,7 @@ A line of effort record, stored as JSON. Fields:
 | `defaults` | list of strings | every default applied, each with exact wording |
 | `gap_notes` | list of strings | notes about missing or stale evidence |
 | `created` | string | `YYYY-MM-DD`, supplied by the caller |
-| `content_hash` | string | SHA-256 of the canonical JSON of the line's fields |
+| `content_hash` | string | SHA-256 of the canonical JSON of the line's content fields (1.1.1) |
 
 A line record holds NO `state` field. State is computed on every read (section 5).
 
@@ -135,7 +150,7 @@ An authority record, stored as JSON. Fields:
 | `defaults` | list of strings | every default applied, each with exact wording |
 | `gap_notes` | list of strings | notes about missing or stale evidence |
 | `created` | string | `YYYY-MM-DD`, supplied by the caller |
-| `content_hash` | string | SHA-256 of the canonical JSON of the authority's fields |
+| `content_hash` | string | SHA-256 of the canonical JSON of the authority's content fields (1.1.1) |
 
 An authority record holds NO `state` field. State is computed on every read (section 5).
 
@@ -147,8 +162,8 @@ A decision is its OWN record, never fields on another record. Written by `goals 
 |---|---|---|
 | `schema` | string | `"goals-decision/1"` |
 | `id` | string | `DEC-NNNN`, four digits, sequential within the data folder |
-| `target` | string | the record id this decision is about (DOC, OBJ, LOE, or AUT) |
-| `target_sha256` | string | SHA-256 of the target record's canonical JSON |
+| `target` | string | the record id this decision is about (DOC, OBJ, LOE, or AUT; a decision is not decided) |
+| `target_sha256` | string | SHA-256 of the canonical JSON of the target record over the keys its schema defines (1.1.1) |
 | `decision` | string | `"approve"` or `"reject"` |
 | `by` | string | the person who decided |
 | `date` | string | `YYYY-MM-DD` |
@@ -166,36 +181,47 @@ written in a file, not an authenticated record"`.
 
 ### 1.6 `goals-context/1` (export)
 
-The export document produced by `goals export --for strat2task`. Fields:
+The export document produced by `goals export --for strat2task`. It is the `data` of the `library-answer/1` the command prints;
+`--document` prints it alone. Fields:
 
 | Field | Type | Rule |
 |---|---|---|
 | `schema` | string | `"goals-context/1"` |
 | `library` | string | the target library's token |
 | `version` | string | the emitting library's version |
-| `generated` | string | `YYYY-MM-DD`, supplied by the caller |
-| `documents` | list of tables | each `{id, level, title, issuer, issued, review_date, state, objectives}` |
-| `objectives` | list of tables | each `{id, statement, level, parent_document, parent_objective, measures, state}` |
-| `lines` | list of tables | each `{id, name, objectives, end_state, state}` |
+| `generated` | string or null | `YYYY-MM-DD`: the `--as-of` date; null when none was given (nothing reads a clock) |
+| `as_of` | string or null | the `--as-of` date given, else null |
+| `documents` | list of tables | each `{id, level, title, issuer, issued, review_date, state, flags, label, objectives}`, by level (strategic, operational, tactical, other) then number |
+| `objectives` | list of tables | each `{id, statement, level, parent_document, parent_objective, measures, state, flags, label}` |
+| `lines` | list of tables | each `{id, name, objectives, end_state, state, flags, label}` |
 
-Only `approved-stated` records are marked as stated claims; others are labelled `draft`. GOALS never writes into
-the private overlay or any library: a person or the host places the file.
+Every stored record is exported once. `state` is the record's derived state exactly; `flags` are the derived flags (empty without
+an as-of date); `label` is `stated` for `approved-stated` (a claim written in a file) and `draft` for every other state. GOALS
+never writes into the private overlay or any library: a person or the host places the file.
 
 ### 1.7 `goals-authorities/1` (export)
 
-The export document produced by `goals authorities`. Fields:
+The export document produced by `goals authorities`; the `data` of its answer, printed alone by `--document`. Fields:
 
 | Field | Type | Rule |
 |---|---|---|
 | `schema` | string | `"goals-authorities/1"` |
 | `library` | string | the target library's token, or `"all"` |
 | `version` | string | the emitting library's version |
-| `generated` | string | `YYYY-MM-DD`, supplied by the caller |
-| `authorities` | list of tables | each `{id, role, decisions, valid_from, valid_until, delegable, state}` |
-| `lapsed` | list of tables | same shape as `authorities`, for lapsed records |
-| `unapproved` | list of tables | same shape as `authorities`, for records with no winning approve decision |
+| `generated`, `as_of` | string or null | as in 1.6 |
+| `validity_checked` | boolean | whether an `--as-of` date was given |
+| `authorities` | list of tables | the valid ones: each `{id, role, decisions, valid_from, valid_until, delegable, state, flags, label, references_checked, staleness, conflicts}` |
+| `lapsed` | list of tables | same shape, for authorities with the flag `lapsed` |
+| `not_yet_valid` | list of tables | same shape, for authorities with the flag `not-yet-valid` |
+| `unapproved` | list of tables | same shape, for authorities with no winning approve decision |
+| `superseded` | list of tables | same shape, for authorities another replaces |
 
-Lapsed and unapproved authorities are listed apart, never as valid.
+An authority is in `superseded` alone when replaced. Otherwise it is in `lapsed` and `not_yet_valid` by its flags, in
+`unapproved` when its state is not `approved-stated`, and in `authorities` only when it is `approved-stated` with no flag.
+Lapsed, not-yet-valid, unapproved and superseded authorities are listed apart, never as valid. With `--for TOKEN` only the
+authorities with an entry of that library are listed, and each shows only its entries of that library. `staleness` is `fresh`
+(only with a snapshot of its library on the read), `stale`, `not-known` or `not-applicable`; `conflicts` names the authorities
+it conflicts with (3.3), at most 20.
 
 ### 1.8 ID schemes
 
@@ -279,12 +305,12 @@ named with its reason in the answer's `notes`, and the command exits 3. Exit 2 o
 | `valid_from` absent | no note; field is null |
 | `valid_until` absent | no note; field is null |
 | `delegable` absent (authority) | default `false`; `defaults` list holds `"delegable: false (default)"` |
-| A required field is missing | gap note naming the field; the file is kept, not refused |
+| A required field is missing | gap note naming the field (`required field missing: <field>`); the file is kept, not refused |
 
 ### 2.5 The body file read as hostile text
 
 When a document record names a `body_file`, the body is read as hostile text. The body file is capped at 100,000
-bytes. A body exceeding the cap is truncated at the cap and the answer carries a note `"body file exceeds 100000
+bytes of content (the stored file ends in one line feed more). A body exceeding the cap is truncated at the cap and the answer carries a note `"body file exceeds 100000
 bytes, truncated"`. The body is folded to single printable lines per section 9.
 
 ### 2.6 Caps with counted cuts
@@ -346,13 +372,14 @@ fields bound the validity window.
 
 An authority whose `valid_until` is a date before the `--as-of` date is `lapsed`. An authority whose `valid_from`
 is a date after the `--as-of` date is `not-yet-valid`. Without `--as-of` no authority is checked for validity and
-the answer says in `notes` that validity was not checked.
+the answer says in `notes` that validity was not checked. A `valid_from` after `valid_until` is not a window: the checker refuses it
+(G23), so `add` refuses it with that reason and stores nothing.
 
 ### 3.3 Conflicts reported, never resolved
 
 Two authorities that cover one `(library, gate, scope)` with different roles are a conflict. GOALS reports both
 authorities in the answer's `notes` with the wording `"conflict: AUT-NNNN and AUT-MMMM cover (library, gate,
-scope) with different roles"`. GOALS never resolves a conflict; a person must decide which authority applies.
+scope) with different roles"`. GOALS never resolves a conflict; a person must decide which authority applies. Only authorities that are not replaced take part, whatever their state or window; library, gate and scope are compared by the one-line reading with case folded, and the role likewise. An authority names at most 20 conflicts (in number order); the rest are counted in a note `cut: AUT-NNNN conflicts with N authorities; 20 are shown`.
 
 ### 3.4 Why it can only add caution
 
@@ -365,7 +392,7 @@ it can never remove a gate or make a record accepted without a person.
 ### 4.1 Approve
 
 `goals approve ID --by N --date D --json` creates a `goals-decision/1` record with `decision: "approve"`. The
-decision is bound to the target record's hash: `target_sha256` is the SHA-256 of the target's canonical JSON.
+decision is bound to the target record's hash: `target_sha256` is the SHA-256 of the target's canonical JSON over the keys its schema defines (1.1.1).
 
 Only a person approves or rejects a record. A model may draft content, but its suggestion is labelled `suggested`
 and counts for nothing until a person confirms it.
@@ -447,6 +474,16 @@ Each gap is stated with its exact wording. Gaps are the library's main product a
 | Two authorities covering one (library, gate, scope) with different roles | `"conflict: AUT-NNNN and AUT-MMMM cover (library, gate, scope) with different roles"` | on `get`, `list`, `gaps`, `authorities` |
 | An authority that is lapsed | `"authority AUT-NNNN is lapsed (valid_until <date> before as-of <date>)"` | on `get`, `list`, `gaps`, `authorities` |
 | A record past its review date | `"record <id> is review-due (review_date <date> before as-of <date>)"` | on `get`, `list`, `gaps` |
+| An authority that is not yet valid | `"authority AUT-NNNN is not yet valid (valid_from <date> after as-of <date>)"` | on `get`, `list`, `gaps`, `authorities` |
+| A reference to a record that is not stored (an objective's `parent_document` or `parent_objective`, an authority's `issued_by`) | `"<what> names missing <kind> <ID>"`, for example `"objective names missing document DOC-0042"` | on `get`, `list`, `gaps` |
+
+A gap is stated, never an error: a reference to a record that is not stored is this gap, and the record is still stored (it may
+be added later). Only a cycle (a `parent_objective` chain that returns to itself, a `replaces` chain, a record that replaces
+itself) is a hard problem: the checker reports it and a write that would add one is refused. A `replaces` that names a record
+that is not stored is a note. A record that another replaces has no gaps and counts for no other record's gap (a document is
+"with an objective" through a live objective; a level "has records" through live ones). A record shows its derived gaps, then
+the gap notes stored on it, each once; the date gaps (lapsed, not yet valid, review-due) are derived only with `--as-of`. A gap
+never changes an exit code.
 
 ## 7. Export
 
@@ -487,17 +524,18 @@ authorities are never listed as valid.
 | `add` | `KIND FILE [--catalogue FILE] [--json]` | `library-answer/1` | done | some files unreadable, or cuts | refused (all unreadable, or duplicate ID) | no file readable |
 | `approve` | `ID --by N --date D [--json]` | `library-answer/1` | done | — | refused (duplicate ID) | unknown ID |
 | `reject` | `ID --by N --date D --reason R [--json]` | `library-answer/1` | done | — | refused (duplicate ID) | unknown ID |
-| `export` | `--for TOKEN [--as-of D] [--json]` | `library-answer/1` | done | — | refused | — |
-| `authorities` | `[--for TOKEN] [--as-of D] [--json]` | `library-answer/1` | done | — | refused | — |
+| `export` | `--for TOKEN [--as-of D] [--document] [--json]` | `library-answer/1` | done | — | refused | — |
+| `authorities` | `[--for TOKEN] [--as-of D] [--document] [--json]` | `library-answer/1` | done | — | refused | — |
+| `check` | `[--data DIR] [--catalogue FILE]... [--as-of D] [--json]` | `library-answer/1` | clean | only notes | a hard problem | folder unreadable |
 
 ### 8.2 Exit codes
 
 | Exit | Meaning |
 |---|---|
 | 0 | done |
-| 1 | refused or a failed check |
+| 1 | refused or a failed check (a write the independent checker refuses, `goals check` with a hard problem) |
 | 2 | input not known or unreadable (a file that is not TOML or JSON, not a table, or not the expected schema; an unknown ID) |
-| 3 | served but incomplete (a cut, a stale item, a file left out, a gap) |
+| 3 | served but incomplete (a cut, a stale item, a file left out, a damaged folder); a gap never gives 3, gaps are the content |
 
 ### 8.3 `describe --json`
 
@@ -676,7 +714,8 @@ G48. `goals template KIND` reads no data folder.
 
 An independent checker is written by a different author than the builder. It reads the design and the invariants
 (G01–G48) and checks that the implementation satisfies each one. The checker imports neither the package nor the
-builder's test code.
+builder's test code. It is `goalslib/lint.py`; the library calls it (`goals check`, and before every write: a write that would
+ADD a hard problem to the folder is refused with exit 1, the checker's reasons in the answer, nothing written).
 
 ### 13.2 Leaf-mutation
 
@@ -686,7 +725,7 @@ a note, cut). The mutation names the invariant it tests.
 
 ### 13.3 Independent oracle and fuzz
 
-`tests/oracle.py` is a third statement of the state and trust properties, written by reachability over the records
+`tests/oracle.py` (not built: the checker's `derive_states` and `derive_gaps` are the second reading and the tests compare every shown state and gap with them) is a third statement of the state and trust properties, written by reachability over the records
 alone, importing neither the package nor the checker. `tests/fuzz.py` generates input from a seed: valid records,
 records with missing or wrong-type fields, hostile strings, unknown words, duplicate IDs. For each: the reader
 never raises; the exit is 0, 1, 2 or 3; the oracle agrees. `GOALS_FUZZ=N` sets the count (default 300).
@@ -701,6 +740,12 @@ refused without reason), `over-cap` (more files than the cap), `unknown-level` (
 `duplicate-id` (two files with one ID), `model-content` (a model drafts content, never approved without a person),
 `lapsed-authority` (valid_until before as-of), `conflicting-authorities` (two authorities cover one scope with
 different roles), `superseded-record` (another record replaces it), `review-due` (review_date before as-of).
+
+Each scenario, once its steps have run, is judged by the checker (no hard problem, every answer through `check_answer`, every
+export through `check_export`) and then broken on a copy at least eight ways (a decision naming a missing record, a decision
+of the wrong kind of target, a stored `state`, a parent-objective or replaces cycle, a hash that does not recompute, a body file
+changed after storing, a gate word other than approve or two-person, `valid_from` after `valid_until`, a checked reference
+claiming a catalogue it does not match, ...): the checker must refuse every break.
 
 ### 13.5 Bounds
 

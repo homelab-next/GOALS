@@ -9,7 +9,9 @@ import argparse
 import json
 import os
 import sys
+import time
 import traceback
+from collections import deque
 
 from . import __version__, context, contract, describe, serve, snapshot, text as text_mod
 from .canon import dumps
@@ -20,6 +22,8 @@ DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "example
 MESSAGE_CAP = 1_000_000
 TEXT_CAP = 60_000
 ERROR_CAP = 600
+RATE_CALLS = 600      # design 13.5: tool calls in any one minute; the next is refused as rate-limited until the minute has passed
+RATE_SECONDS = 60
 
 PARSE_ERROR = -32700
 INVALID_REQUEST = -32600
@@ -184,7 +188,9 @@ def _text_of(document):
 
 
 class Server:
-    def __init__(self, data_dir=None):
+    def __init__(self, data_dir=None, clock=time.monotonic, rate=RATE_CALLS):
+        # the one place a clock is read: the rate of calls (never a date a record or an answer holds)
+        self.clock, self.rate, self._calls = clock, rate, deque()
         self.data_dir = data_dir
         # the private folder comes from the server's environment, never from a tool's argument (design 11.2)
         self.overlay = context.load(context.resolve(None, os.environ))
@@ -250,6 +256,14 @@ class Server:
             raise ProtocolError(INVALID_PARAMS, f"unknown tool: {_one_line(str(name))}")
         if not isinstance(arguments, dict):
             raise ProtocolError(INVALID_PARAMS, "arguments must be an object")
+        now = self.clock()
+        while self._calls and now - self._calls[0] >= RATE_SECONDS:
+            self._calls.popleft()
+        if len(self._calls) >= self.rate:
+            said = f"rate-limited: more than {self.rate} tool calls in a minute; try again later"
+            return {"content": [{"type": "text", "text": said}], "isError": True,
+                    "structuredContent": contract.failure(_command_for(name), "rate-limited", said, private=self.private)}
+        self._calls.append(now)
         try:
             _check_unknown_args(name, arguments)
             structured = self._run_tool(name, arguments)

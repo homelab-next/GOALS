@@ -1,5 +1,28 @@
 # GOALS: notes from the build
 
+## Reconciliation: one list of points
+
+The builder's 30 points (below) and the checker's 21 (further below) were set side by side on 2026-12-08. They agree now; where
+they did not, the ruling is in docs/decisions.md (K1 to K20) and the design is amended. Who was wrong:
+
+| Point | Outcome |
+|---|---|
+| Builder 2, checker 1 and 2 (the two hashes) | K1, K2. The checker was wrong: it hashed every field and accepted three readings of the decision hash. The library was right. |
+| Builder 5, design 8.1 against 8.2 (gap exit) | K3. The design contradicted itself; the library's 0 stands. |
+| Builder 7, checker 10 (the gap wordings, not-yet-valid) | K4. The design was silent; the library's wording is now in design 6. The checker had no not-yet-valid gap. |
+| Checker 8 (a reference to nothing is a problem) | K5. The checker was wrong against decisions.md: a gap. A cycle is a problem, and the library did not refuse one: now every write is checked, so it does. |
+| Builder 9, checker 9 and 11 (conflicts, live records) | K6. The checker counted superseded records and had no cap. The library was right. |
+| Builder 11, checker 19 (shape of an export) | K7 to K10. The library was right; the checker's keys, `generated` and `--for` entries were wrong. `--document` is added. |
+| Builder 12 (lists) | K8. Design 1.7 lacked two lists. |
+| Checker 12 (a required key missing) | K11. The library stores `issued` null with a gap note. The checker required a date. |
+| Checker 17 (body files) | K12. Both were off by the final line feed; the library also let a bad byte grow the body. |
+| Builder 7 (window) | K13. The library stored an inverted window with a note; the checker's G23 wins. |
+| Builder 13, checker 16 (reference form) | K14. The checker knew family tokens only. |
+| Checker 20 (answers) | K15 to K18. The checker compared gaps to the derived ones only, refused line feeds in the text form, and had no snapshot on a read. The library was missing the stated note on `gaps`. |
+| Builder 26 | The independent checker is built (`goals check`, the write guard); `tests/oracle.py` is not (the checker's `derive_states` and `derive_gaps` are the second reading); the MCP rate limit is built (K20); the scenarios hold the breaks the checker refuses. |
+| Builder 27 | A gap is exit 0; the other defaults stand. |
+| Builder 1, 3, 4, 6, 8, 10, 14 to 25, 28 to 30; checker 3 to 7, 13 to 15, 18, 21 | Agree; they stand as written below. |
+
 ## Design points settled while building
 
 Where `docs/design.md` is silent, contradicts itself or cannot be built as written, the cautious reading was built. Each point
@@ -9,13 +32,13 @@ applied where the same question arises (second table below).
 1. **The winner rule (5.1).** The row "every stored decision has a winning decision of reject" is read as: the winning decision
    decides. The non-stale decision with the later date (then the higher DEC number) wins; an `approve` winner gives
    `approved-stated`, a `reject` winner `rejected-stated`; no non-stale decision gives `draft`.
-2. **Two hashes.** `content_hash` (1.1 to 1.4, G06 to G09) is over the content a person gave, as read: document `level, title,
+2. **Two hashes (K1, K2; design 1.1.1).** `content_hash` (1.1 to 1.4, G06 to G09) is over the content a person gave, as read: document `level, title,
    issuer, issued, review_date, body_sha256, replaces`; objective `statement, level, parent_document, parent_objective, measures,
    replaces`; line `name, objectives, end_state, replaces`; authority `role, decisions, issued_by, valid_from, valid_until,
    delegable, replaces`. Not the ID, the date written, the notes or the check against a snapshot, so the same content twice is found
    as a duplicate. A decision's `target_sha256` (1.5, G12) is the hash of the whole record over the keys its schema defines (R1),
    so a key added by hand changes no hash and no state, and a changed record makes its decisions stale. A `content_hash` that does
-   not recompute is a note on read (exit 3).
+   not recompute is a note on read (exit 3) and a hard problem for the checker.
 3. **`created`.** `add` takes `--date` (the design's command line omits it, but `created` is "supplied by the caller" and nothing
    reads a clock). `approve` and `reject` take `--date`; `get`, `list`, `gaps`, `export` and `authorities` take `--as-of`.
 4. **Without `--as-of`** no flag is checked and the answer says so (5.1), in `get`, `list`, `gaps` and `export`; `authorities`
@@ -28,7 +51,7 @@ applied where the same question arises (second table below).
    on other records are never stored (the objective may be added later); `add line` states them in its answer only.
 7. **Gaps the design needed but did not word.** `<what> names missing <kind> <ID>` (an objective's parent document or parent
    objective, an authority's issuing document, that is not stored); `authority AUT-NNNN is not yet valid (valid_from <date> after
-   as-of <date>)`; `valid_until is before valid_from`; `library token not in the known list, kept as written`; `name not stated`
+   as-of <date>)`; `library token not in the known list, kept as written`; `name not stated`
    (a line); `body file is not there`; `stale: the body file differs from its body_sha256`. All in `model.py`.
 8. **Superseded records** have no derived gaps and no row in `gaps` (their flags are still shown by `get`), and a document is
    "with an objective" only through a live (not replaced) objective.
@@ -42,7 +65,7 @@ applied where the same question arises (second table below).
     1.7 describe the documents). `--for` accepts only `strat2task`; another token is exit 2. `generated` is the `--as-of` date, or
     null (no clock). Every record is exported with its exact `state`, `flags` and `label` (`stated` for `approved-stated`, else
     `draft`, as 7.1 says, even for a rejected or replaced one: the state beside it says which). Entries also carry `flags`.
-12. **`goals-authorities/1`.** Added lists `not_yet_valid` and `superseded`, and per entry `flags`, `label`, `references_checked`,
+12. **`goals-authorities/1`.** (design 1.7, K8) Added lists `not_yet_valid` and `superseded`, and per entry `flags`, `label`, `references_checked`,
     `staleness`, `conflicts`. An authority is in `authorities` (valid) only when it is `approved-stated`, not replaced and, with
     an `--as-of` date, not lapsed or not yet valid. It is in each list it belongs to (a lapsed and unapproved one is in both).
     `--for TOKEN` keeps the authorities with an entry of that library and prints only those entries.
@@ -78,10 +101,8 @@ applied where the same question arises (second table below).
 24. **`list`** lists decisions too (kind `decision`, `standing` in place of `state`); `--state` is one of the four states.
 25. **G43** (a model's content is labelled `suggested`): nothing in these slices takes content from a model, so there is nothing to
     label; the scenario `model-content` shows that content which says it is approved stays `draft` until a person approves.
-26. **Not built that the design lists.** The independent checker and `tests/oracle.py` (13.1, 13.3: the checker is another author's);
-    the MCP rate limit of 600 calls a minute (13.5); the scenario files `expect.toml` (the steps and expectations are one
-    `scenario.toml`), and breaks of a stored folder that only a checker could refuse (only the hand edit of `stale-decision` is
-    driven). The scenarios do not include `empty-intake`, `over-cap` and `duplicate-id`: they are tests (`test_intake`,
+26. **Not built that the design lists.** `tests/oracle.py` (13.3; see the table above); the scenario files `expect.toml` (the steps and expectations are one
+    `scenario.toml`; the breaks of a stored folder are in `goalslib/breaks.py`). The scenarios do not include `empty-intake`, `over-cap` and `duplicate-id`: they are tests (`test_intake`,
     `test_bounds`, `test_store`).
 27. **Questions for the owner** are built at their stated defaults: a directory is not read (exit 2, "not a regular file"); no
     `goals_add` tool; `level` is not settable after intake; every record is exported; `gaps` lists review-due and lapsed records.
@@ -168,12 +189,8 @@ which must not hold the `by` of any stored decision.
 
 Each is a place the design is silent or contradicts itself, and the reading taken.
 
-1. **Which JSON a decision's hash binds to.** G12 says "the target record's canonical JSON"; G06-G09 say `content_hash` is
-   the hash of "its fields". Read: a decision matches when its `target_sha256` equals the hash of the defined keys with
-   `content_hash`, of every key, or `content_hash` itself. A mismatch with all three is stale (a note).
-2. **What `content_hash` covers.** Read: every key the schema defines but `content_hash`, optional ones when present
-   (`defaults`, `gap_notes`, the reference fields); an unknown key changes nothing and is a note. A mismatch is a problem
-   (G06-G09 say so plainly).
+1. **Which JSON a decision's hash binds to (K2).** One value: the hash of the whole record over the keys its schema defines. A decision bound to the content hash, to the hash of every key or to anything else is stale (a note), and derived state ignores it.
+2. **What `content_hash` covers (K1).** The content fields of design 1.1.1 and no other key. A mismatch is a problem (G06 to G09). An unknown key changes nothing and is a note.
 3. **State table rows 2 and 3.** "Some decision has a winning decision of approve" and "every decision has a winning decision
    of reject" read as one winner: the non-stale decision with the later date, then the higher number. Approve wins, reject
    wins, no non-stale decision is `draft`. A decision with a word other than approve/reject counts for nothing.
@@ -185,14 +202,9 @@ Each is a place the design is silent or contradicts itself, and the reading take
 7. **Gaps that are not errors.** A line naming a missing objective is a gap, never a note: an objective may be added later,
    so even the stored gap note is not compared with it. The other record gaps (no parent document, no measure, no issuing
    document) are expected as gap notes in the stored record, a NOTE when absent.
-8. **A reference to nothing.** A `parent_document`, `parent_objective` or `issued_by` that names no stored record is a
-   problem (REF), as is a `parent_objective` cycle: the design calls these ids of stored records. A missing id in a line is
-   the exception of point 7.
-9. **Which records the gaps count.** "A level with nothing in it": any stored document or objective counts, in any state, and
-   only the three known levels are expected; `other` is not. "A document with no objective": any stored objective naming it as
-   parent counts. A superseded authority is outside the conflict check.
-10. **Gaps with an as-of.** decisions.md lists seven gaps; design section 6 adds lapsed and review-due. `derive_gaps` lists
-    those two only with an as-of. `not-yet-valid` has no wording and is a flag only.
+8. **A reference to nothing (K5).** A `parent_document`, `parent_objective` or `issued_by` that names no stored record is a GAP (`<what> names missing <kind> <ID>`); only a `parent_objective` cycle is a problem. A line's missing objective is a gap too, never stored. A `replaces` naming nothing stored is a note; a `replaces` of itself, of another kind, or in a cycle is a problem.
+9. **Which records the gaps count (K6).** A record another replaces has no gaps and counts for none: a document is "with an objective" through a live objective, a level "has records" through live ones, and a superseded authority is outside the conflict check.
+10. **Gaps with an as-of (K4).** `derive_gaps` lists lapsed, not-yet-valid and review-due only with an as-of date; they are flags beside the state as well.
 11. **A conflict** is between authorities whose roles differ after the one-line reading and case folding; library, gate and
     scope are compared the same way. One conflict gap is listed on both authorities, once per pair.
 12. **Missing keys.** The tables define every field, so a stored record without one is a problem, unless a gap note names the

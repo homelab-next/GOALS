@@ -16,6 +16,19 @@ def call(server, name, arguments=None, number=1):
     return server.answer(line.encode("utf-8"))
 
 
+class Rate(unittest.TestCase):
+    def test_the_601st_call_in_a_minute_is_refused_and_the_next_minute_is_served(self):
+        now = [1000.0]
+        server = mcp.Server(None, clock=lambda: now[0])
+        for n in range(600):
+            self.assertFalse(call(server, "goals_describe", number=n)["result"]["isError"])
+        reply = call(server, "goals_describe", number=601)["result"]
+        self.assertTrue(reply["isError"])
+        self.assertEqual(reply["structuredContent"]["error"]["code"], "rate-limited")
+        now[0] += 61
+        self.assertFalse(call(server, "goals_describe", number=602)["result"]["isError"])
+
+
 class Tools(unittest.TestCase):
     def setUp(self):
         self.server = mcp.Server(None)
