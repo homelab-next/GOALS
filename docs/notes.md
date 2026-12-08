@@ -230,3 +230,89 @@ Each is a place the design is silent or contradicts itself, and the reading take
     carry `id`, `gaps`. The reserved words `approved` and `rejected` are a G13 problem wherever shown as a state.
 21. **Stored text not folded** (leading space, doubled space, not NFKC) is a note: the design's fold removes control
     characters and strips, and the family ruling folds white space on reading.
+
+## Phase: points settled while building
+
+Where contract 17 (revision 2) or `docs/phase-spec.md` was silent, awkward or in conflict with a rule that was already here. In the
+order met. The points marked **designer** are for whoever owns the contract or Strat2Task.
+
+- **A period has no home in GOALS's schema.** `goals-line/1` has `name`, `objectives`, `end_state`, `replaces`; nothing holds a
+  period, and the spec's "the period, in GOALS's record schema" has no record to be in. Settled: the optional key `period` of a
+  line record (the owner's words), and `--period TEXT`, the period for a line that has none. A period that moves must have a cause
+  among the inputs (17.5): a line record that now says it is one (`record`); `--period` alone is not an input, so a period changed
+  only there is NOT applied: the goal keeps its earlier period and a gap for a person (`GAP-period-kept`) says to write it in the
+  record. A period cannot be taken from the owner's text either: a proposal's `becomes.kind` must be an item kind of the module,
+  and a period is no item. Only lines are made from text.
+- **A line names GOALS's own objectives, not the chain's.** `objectives` holds `OBJ-nnnn` (and `goals check` flags anything else);
+  the chain's IDs are `O-nn` and `E-nn`. Settled: the optional key `takes_in` of a line record, the IDs of the objectives and
+  effects of the chain it takes in. It is read by `phase` only; `goals add` keeps its closed list of keys and `goals check` notes
+  both keys as unknown ("it changes no hash and no state"), because the independent checker may not change. A line made by `add`
+  therefore holds neither; the owner's automation writes them (`goalslib/data/phase-examples/inputs/lines`). The schema has no field
+  that says a line is of effort or of operation: one assumption (`ASM-line-kind`) says so.
+- **One goal for each effect.** The spec says "for each objective or effect a line names, one goal ... text built from the effect's own
+  statement, measure copied from the effect". An objective has no statement of its own that a goal can state and no measure
+  (Strat2Task hands none on), so an objective a line names stands for its current effects; the goal rests on the effect and its
+  objective(s). An objective is "under a goal" when a goal rests on it or on one of its effects. An objective named that has no
+  effect is a gap on the line.
+- **The exact template of a goal's words** is `By the end of {period}: {statement}` (`By the end of the period (not given): ...` with no
+  period). The goal's ID is `GOAL-` and the line's ID and the effect's ID: `GOAL-LOE-0001-E-01`. Registry shape
+  `GOAL-LOE-[0-9]{4,}-[OE]-[0-9]{2,}`.
+- **An upstream item retired cannot retire a goal (designer).** 17.5 says an item is retired when the input it rested on is handed in
+  again and no longer holds it, and the checker (17.8) refuses an `upstream-item` retirement whose input still holds the item. But
+  Strat2Task never drops an item: a retired item stays in its document, in state `retired`. So the retirement of a goal for a
+  retired chain item can never be cited. Settled: the goal stays current and a `proposed` row (`P-RET-<goal>`, cause `upstream-item`)
+  asks a person; an accept retires it with the decision as the cause. The spec's "an upstream item retired retires the goal" is met
+  by that decision, not automatically. A line record that no longer names the effect, or a replaced line, does retire a goal
+  (cause `record`).
+- **A suggested record is not relied on.** Strat2Task's `Status` (confirmed or suggested) is only a `shown` row, not the item's state.
+  An effect that is `suggested` gives no goal and is a gap on the line; a `proposed` or `retired` chain item likewise.
+- **Reading Strat2Task's real document (designer).** What was awkward: (1) what each item concerns and its parents are only in `detail`,
+  a `key=value;key=value` text (`up=O-01;concerns=hunt:T1053.005,scheduled tasks`) that no contract names; `Concerns` split on a comma
+  breaks for a plain word that holds one. (2) The `Status` is only a shown text. (3) An item has one `group`; a second parent is only in
+  `up=`. (4) An objective carries no measure and no target: a goal can rest on an objective only through its effects. (5) The items
+  rest on the folder (`rests_on` names the strategy folder's hash), so nothing in the document says which version of a record an
+  effect came from: a changed statement is found only because the goal made from it differs. (6) The legend item `WORD-read` and the
+  strategy and task items are skipped. (7) `phasedoc.parse` and the checker accept the document; the shipped example needed nothing
+  changed. (8) Tasks' own `concerns` (`clear:T1053.005`) are not carried: a goal carries the effect's, and PLANS reads the tasks in the
+  Strat2Task document it is handed beside this one.
+- **Authorities.** An authority's scope is prose. A goal is covered when an entry about the library `goals` names the goal, its line or an
+  item of the chain it rests on (as a word of the scope), or says `goal` or `goals`; no scope is read otherwise. An authority handed in
+  is taken as in force unless its dates, against the day of `made_at` (never a clock), say lapsed or not yet valid (`ASM-authority`):
+  GOALS's own `approve` and `reject` decisions are not read here (`goals authorities` says the stated state). An authority that
+  decides nothing about goals is not shown (`unused`, not a fault). A change of a goal's `Decides` is cited to the authority record.
+- **Decisions on a proposed row.** A decision that rejects a proposed row about an existing item (a retirement or a lesson) removes the
+  row and leaves the item; a reject of a current item with no row retires it; an accept of a retirement row retires; an accept of a
+  lesson row is `nothing-to-change` (the library cannot apply a changed wording) and removes the row.
+- **A record cause must name the member's hash,** not the folder's: the checker finds a record by its own hash and ID. A goal rests on
+  the line record by `{member hash, LOE-nnnn}`; a folder handed in again with the record changed changes nothing about the goal's hash
+  (the item hash holds IDs only).
+- **`read` rows for a lesson.** LEARN's document names who an item is for in `detail` (`addressed_to:goals ...`): LEARN's convention,
+  not the contract's, and what is read. A lesson item's own ID is the `read` row's ID. A proposal that names no goal (or chain item of
+  a goal) is a gap; a lead or look is one `read` row, `nothing-to-change`.
+- **Gaps printed twice (designer).** Revision 2 prints a gap for a person in section 2 and again in section 5. HUB's working tree already
+  asks (revision 3) that it be printed once: its checker finds a problem in every document this spine renders that has a gap for a
+  person. The vendored spine is revision 2 as asked, so the tests that hold this library against HUB run only where HUB follows revision 2
+  (`GOALS_HUB` names a checkout of the commit the spine was copied from); against that checkout the kit passes every rule and the
+  checker finds nothing.
+- **HUB's registry needs the kind `goal`.** The records `goals-line/1` and `goals-authority/1` and the kinds `line` (`LOE-[0-9]{4,}`)
+  and `authority` (`AUT-[0-9]{4,}`) are listed already. To add under `goals`: kind `goal`, shape `GOAL-LOE-[0-9]{4,}-[OE]-[0-9]{2,}`.
+  Until then the checker notes it and does not fail. `describe --json` `phase.id_shape` is the source.
+- **The MCP server's `clean` takes line feeds out of a text**, which would flatten the document; the `goals_phase` text is cleaned line
+  by line. A phase document is an object: a record is written to a temporary file, read as a file would be, and the folder removed.
+- **An EVAL ledger and an outcome** edit no goal and are not shown beside one: the ledger is `unused` (not a fault), the row saying how
+  many of the goals' items or measures it names; an outcome is `unused` (it goes to EVAL).
+- **Existing tests touched, each with a reason.** `test_export.py` (the export tests are removed with the command; one test says the
+  command is gone); `test_rulings` k7, k9, r18, `test_danger`, `test_cli_read`, `test_intake`, `test_fuzz`, `support.py` (the export is no
+  longer one of the commands they drive); `test_bounds` (its one export bound is removed with the command); `test_mcp` and
+  `test_cli_read` (six tools, not five); `test_docs` (HUB's contract text, copied unchanged, names a drive path as an example of what must
+  not appear); `contract_shapes.json` (the retired export answer and the `goals-context/1` schema leave; nothing else is lost).
+- **Two screens.** A complete first cycle of two goals takes 48 lines of sections 1 to 5; ten goals on five lines with two authorities take
+  73 (a table row wraps to two or three lines). A test holds that ten goals fit two screens.
+- **The examples** (`goalslib/data/phase-examples`, made by `tests/make_phase_examples.py`): cycle 1 (Strat2Task's own cycle-1 document,
+  two lines, two authorities, a period): 61 lines, 2 goals, 6 items, no gap. The degraded one (the chain and the owner's lines as plain
+  text, one proposal taken and one not): 69 lines, no goal, 3 gaps and a proposal waiting. Cycle 2 (its own document, Strat2Task's
+  cycle-2 document with a task retired, a LEARN-shaped document with one lesson for goals, one decision): 90 lines. Carried forward in
+  cycle 2: 5 of the 6 items keep their `sha256` and state (the sixth, a goal, is retired by the decision, the one change); the task
+  retired upstream changes no goal; one lesson waits as a proposal; 20 of the 36 non-blank lines of the first document's text appear
+  again, the rest being the new gap (the lines and authorities were not handed in again), the change, the proposal and the
+  first-document name.

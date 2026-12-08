@@ -36,3 +36,14 @@ strat2task` is dropped in favour of `phase`. Its record commands stay.
 - A goal says what is to be true by the end of a period. It rests on one or more objectives or effects of the chain, sits on
   a line of effort or operation, and carries the measure that would show it was reached: the measure of effectiveness of the
   effect it rests on. A goal carries forward what its chain items concern, so a later plan can match it to library items.
+
+## How the build reads this spec (2026-12-08)
+
+- **The wording of a goal is a fixed template**: `By the end of {period}: {statement}`, with `{statement}` the effect's own text as the
+  Strat2Task document holds it; with no period, `By the end of the period (not given): {statement}`. Nothing else is added.
+- **The ID of a goal** is `GOAL-` and the ID of its line and the ID of its effect: `GOAL-LOE-0001-E-01`. It is the same goal while it rests
+  on the same effect and sits on the same line. Its period, wording, measure and concerns move without making a new goal.
+- **A line that names an objective names its effects**: one goal for each current effect of the objective; the goal rests on the effect and
+  its objective(s). An objective is under a goal when a goal rests on it or on one of its effects.
+- **Lines and a period in GOALS's record schema**: a `goals-line/1` record, with the optional keys `takes_in` (IDs of objectives and effects
+  of the chain) and `period` (the owner's words); `--period` gives the period for a line that has none of its own. See `docs/notes.md`.

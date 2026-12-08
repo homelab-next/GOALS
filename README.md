@@ -10,7 +10,7 @@ done because of it.
 **Status: usable for exercises only. It has not been reviewed by a person.** Stages A and B of the design (`docs/design.md`) are
 built: the five records (document, objective, line of effort, authority, decision), `add` from TOML files read as hostile input,
 `approve` and `reject` as stated claims, the state derived on every read, the gaps in their exact wording, the
-authorities export (`goals-authorities/1`; the export toward Strat2Task is retired, see below), reference checks against catalogue snapshots, the private overlay and
+authorities export (`goals-authorities/1`; the export toward Strat2Task is retired, see below), the `phase` verb, reference checks against catalogue snapshots, the private overlay and
 the read-only MCP server (600 calls a minute at most), and the independent checker (`goalslib/lint.py`, written from the
 design alone, importing nothing of the library): every write is checked before it is kept, and `goals check` runs it over a
 data folder. Not built: authenticated decisions (the host's work, so `approved` and `rejected` do not exist yet), the
@@ -45,12 +45,18 @@ goals add authority goalslib/data/inputs/aut-3.toml --catalogue goalslib/data/ca
 goals approve OBJ-0002 --by "Reviewer Two" --date 2026-03-12   # a dry run
 goals reject OBJ-0002 --by "Reviewer Two" --date 2026-03-12 --reason "Too broad." --json
 goals reject OBJ-0002 --by "Reviewer Two" --date 2026-03-12   # exit 1: a reject needs a reason
-goals export --for strat2task   # exit 2: the export toward Strat2Task is retired
+goals export --for strat2task   # exit 2: the export toward Strat2Task is retired; see goals phase
 goals check --as-of 2026-06-01   # the independent checker over the data folder: exit 0 clean, 3 notes, 1 a problem
 goals authorities --for clear --as-of 2026-06-01
 goals authorities --as-of 2026-06-01 --json
 goals get DOC-9999   # exit 2: an unknown ID, with the nearest valid IDs
 goals scenarios
+goals phase   # nothing handed in: exit 0, and the document says what it needs
+goals phase goalslib/data/phase-examples/upstream/S2T_20261210T090000Z.md goalslib/data/phase-examples/inputs/lines goalslib/data/phase-examples/inputs/authorities --case C-EXAMPLE --made-at 2026-12-12T09:00:00Z --period "the first quarter of 2027"
+goals phase goalslib/data/phase-examples/upstream/S2T_20261210T090000Z.md goalslib/data/phase-examples/inputs/lines goalslib/data/phase-examples/inputs/authorities --made-at 2026-12-12T09:00:00Z --json
+goals phase goalslib/data/phase-examples/upstream/S2T_20261210T090000Z.md goalslib/data/phase-examples/inputs/owner --made-at 2026-12-11T09:00:00Z
+goals outcome new goals GOAL-LOE-0001-E-01
+goals issue new --phase goals
 ```
 
 Exit codes: 0 done; 3 served but incomplete (a damaged or odd data folder, a stale decision or reference, a cut, an unreadable
@@ -60,8 +66,37 @@ A gap is never an error: `gaps` exits 0. `goals check` exits 0 clean, 3 with onl
 in the answer's error), 2 when the folder cannot be read. A write the checker refuses (a parent-objective cycle, a record that
 replaces itself, a `valid_from` after `valid_until`, ...) exits 1 with its reasons and stores nothing. A traceback never reaches standard output.
 
-**The export toward Strat2Task is retired (2026-12-08).** GOALS reads Strat2Task's phase document now (the `phase` verb, built next):
-`goals export --for strat2task` and the schema `goals-context/1` are gone. The record commands and `goals authorities` stay.
+## Phase: the goals for a period
+
+GOALS is a PHASE MODULE of the family (part 17 of the family contract, `docs/contract-17.md`, held in the HUB repository and copied
+here): a function handed documents that hands back ONE Markdown document for a person or an agent to act on. It is SECOND in the
+owner's main loop. Strat2Task turns guidance into a chain (strategy, objectives, effects, tasks); `goals phase` takes that
+document, the owner's lines of effort and operation and a period, and hands back the goals for the period: what is to be true by
+when, along which lines, and who may decide what. PLANS reads that document next. Handed its own earlier document and
+almost nothing else, it changes almost nothing and says so.
+
+    goals phase [INPUT ...] [--case ID] [--made-at TIME] [--out DIR] [--context DIR] [--catalogue FILE]... [--period TEXT] [--json]
+
+The inputs, in any order: Strat2Task's phase document (the chain); the owner's lines in GOALS's record schema (`goals-line/1`, a
+folder of them, with the optional keys `takes_in`, the IDs of the objectives or effects of the chain the line takes in, and
+`period`); `goals-authority/1` records; the owner's own text, whose lines become lines of effort only through a proposal a
+person took; its own earlier document; LEARN's document (what is addressed to `goals`); an EVAL ledger (read only, it edits no
+goal); decisions; catalogue snapshots. The document holds three kinds of item: `goal` (one for each effect a line takes in;
+an objective a line names stands for its effects), `line` (with its goals directly under it) and `authority` (reference content,
+who may decide what, by role). A goal reads "By the end of <period>: <the effect's own statement>", carries the effect's own
+measure of effectiveness with its target, what the effect concerns (so PLANS can match it to library items), the period, what it
+rests on and who decides, or `no authority covers it`. Its ID is `GOAL-` and the IDs of its line and of its effect, so it is the
+same goal while both are. Nothing is invented: what the chain does not hold is a gap, never a goal; no target is ever made up.
+`docs/phase-spec.md` is the specification, `docs/notes.md` ("Phase: points settled while building") says what the contract left
+open, and `goalslib/data/phase-examples` holds the examples, made by running the library (`tests/make_phase_examples.py`).
+
+Exit codes of `phase`: 0 a document was made, whatever it lists as assumed or as a gap; 3 a document was made and an input could
+not be used (unreadable, cut, a hand-edited data block or text); 1 the file to write exists; 2 a bad argument or a path that does
+not exist. `--out DIR` needs `--made-at` and writes `GOALS_<time>.md`, never over a file. `goals outcome new` and `goals issue new`
+print the blank forms (`phase-outcome/1`, `phase-issue/1`). The read-only MCP server has a sixth tool, `goals_phase`.
+
+**The export toward Strat2Task is retired (2026-12-08).** GOALS reads Strat2Task now: `goals export --for strat2task` and
+`goals-context/1` are gone, and `phase` replaces them. The record commands and `goals authorities` stay.
 
 ## The records
 
@@ -118,7 +153,8 @@ It then goes through the danger screen (`goalslib/danger.py`): a text that plain
 ## Documents
 
 `docs/design.md` is the design, `docs/decisions.md` the decisions it rests on, `docs/outline.md` the first outline,
-`docs/contract.md` the family's shared contract (copied unchanged), `docs/notes.md` the points the design left open and how they
+`docs/contract.md` the family's shared contract (copied unchanged), `docs/contract-17.md` the phase-document contract (HUB's, copied
+unchanged), `docs/phase-spec.md` what `phase` does, `docs/notes.md` the points the design left open and how they
 were settled in the build, `docs/context.md` the private overlay, `docs/testing.md` the tests.
 
 Tests: `python3 -m unittest discover -t . -s tests`.

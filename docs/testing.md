@@ -1,6 +1,6 @@
 # GOALS: the tests
 
-Run them all (about 30 seconds):
+Run them all (about a minute):
 
     python3 -m unittest discover -t . -s tests
 
@@ -14,13 +14,18 @@ and every test makes its folders through `tests/support.py`).
 | `test_text`, `test_canon`, `test_danger` | the one-line reading, the hash, the danger screen |
 | `test_store`, `test_state`, `test_cli_read`, `test_contract`, `test_mcp` | the records, the computed states and flags, the read commands, the family's shared contract test (copied unchanged but for its two path lines), the MCP server |
 | `test_intake`, `test_intake_hostile`, `test_snapshot`, `test_decide` | each write command: every row of the design's tables, hostile input, the body file, the reference check, refusals |
-| `test_context`, `test_export` | the private overlay; `goals-context/1` and `goals-authorities/1` |
+| `test_context`, `test_export` | the private overlay; `goals-authorities/1` (and that the `goals-context/1` export is retired) |
 | `test_rulings` | one test for each family ruling (LEARN's R1 to R21) that GOALS applies, for each ruling of the reconciliation (K1 to K20), and for each point of `docs/notes.md` that a test can hold |
 | `test_examples`, `make_examples.py` | the shipped example folder is made by running the library; a test makes it again and compares the bytes |
 | `test_scenarios` | the eleven scenarios of `goalslib/data/scenarios/`, each judged by the checker and broken at least eight ways |
 | `test_lint`, `test_lint_independent`, `test_lint_leaf_mutation`, `lintdata.py` | the independent checker, written from the design alone |
 | `test_fuzz`, `randomgoals.py` | the seeded fuzz |
 | `test_bounds` | the caps of the design (100 files, 50 measures, 1000 characters, 20 gap notes, 20,000 snapshot items, the body, the MCP text) in time and size, with 3 times slack |
+| `test_spine` | the vendored spine is HUB's code and contract text, byte for byte, where HUB is beside this repository and follows the same revision of part 17 (skipped cleanly otherwise); it stands alone |
+| `test_phase`, `phase_fixtures.py` | `goals phase`: the phase spec row by row, the gaps, the owner's text, the cycles, the command, the forms, two screens, `describe` |
+| `test_phase_contract` | HUB's conformance kit and independent checker against `goals phase` (where HUB is beside and follows the same revision), the same rules stated again with the builder's own check, the registry, the MCP tool `goals_phase` |
+| `test_phase_examples`, `make_phase_examples.py` | the shipped phase examples (`goalslib/data/phase-examples`) are made by running the library; a test makes them again and compares the bytes; the upstream fixtures equal Strat2Task's where it is beside |
+| `test_phase_fuzz` | the seeded fuzz of hostile inputs through `phase` (`GOALS_FUZZ=N` seeds, default 150 here too): never a traceback, every document passes the check, a second call changes nothing |
 | `test_docs` | every README command runs and says the exit it says; the README says what is and is not built; no private data anywhere in the repository |
 
 ## The checker
@@ -63,3 +68,10 @@ same files.
   being written by two processes at once beyond the "number taken since the folder was read" case.
 - Anything of the other libraries: GOALS reads their catalogue snapshots and never their content, and applies nothing.
 - That the time budgets of `test_bounds` hold on a machine much slower than the development machine.
+
+## HUB beside
+
+The tests that hold this library against HUB (the spine equal to HUB's, the conformance kit, the independent checker) run where
+HUB sits beside this repository AND its `hublib/phasedoc.py` says the same `REVISION` of part 17 as the vendored spine (2). A HUB
+that has moved on judges a newer contract (revision 3 asks that a gap for a person be printed once, not twice), so they skip, saying why.
+`GOALS_HUB=DIR` names another checkout of HUB (read only), for example one at the commit this spine was copied from.
