@@ -1,0 +1,2 @@
+Find and remove persistence on workstations.
+Keep standard accounts away from the credential store.

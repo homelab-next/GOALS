@@ -1,0 +1,11 @@
+schema = "phase-decision/1"
+id = "dec-drop-goal"
+decision = "reject"
+by = "person:a.rivera"
+made_at = "2026-12-17T10:00:00Z"
+reason = "The owner moved this goal to a later period."
+
+[about]
+library = "goals"
+item = "GOAL-LOE-0002-E-02"
+item_sha256 = "fc8d49c99be844e0c58190879098cf3ec376285efba59f5c5b9fbbfbe3a00384"

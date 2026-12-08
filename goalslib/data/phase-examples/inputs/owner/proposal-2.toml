@@ -1,0 +1,13 @@
+schema = "phase-proposal/1"
+id = "prop-line-2"
+by = "model:drafter"
+
+[source]
+file = "lines.txt"
+text = "Keep standard accounts away from the credential store."
+
+[becomes]
+library = "goals"
+kind = "line"
+id = "LOE-0002"
+text = "Keep standard accounts away from the credential store."

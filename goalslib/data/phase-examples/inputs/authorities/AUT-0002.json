@@ -1,0 +1,31 @@
+{
+ "catalogue": null,
+ "content_hash": "40b468d75bc4deb211de1bba0e1ea512fe1ece3cca04e250ceeaef5cf78fdf7b",
+ "created": "2026-01-10",
+ "decisions": [
+  {
+   "gate": "approve",
+   "library": "goals",
+   "scope": "work on line LOE-0001"
+  },
+  {
+   "gate": "approve",
+   "library": "clear",
+   "scope": "scenario approval"
+  }
+ ],
+ "defaults": [],
+ "delegable": false,
+ "gap_notes": [
+  "authority names no issuing document"
+ ],
+ "id": "AUT-0002",
+ "issued_by": null,
+ "item_sha256": null,
+ "references_checked": false,
+ "replaces": null,
+ "role": "Head of Incident Response",
+ "schema": "goals-authority/1",
+ "valid_from": "2026-01-05",
+ "valid_until": "2027-12-31"
+}

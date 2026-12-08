@@ -1,0 +1,17 @@
+{
+ "content_hash": "9035c7e255c4f0139b2f4071814173e268f0f2d08cbd3d8d3156e2379d00a49c",
+ "created": "2026-01-10",
+ "defaults": [],
+ "end_state": "A persistence mechanism on a workstation is found within a day.",
+ "gap_notes": [
+  "line groups no objectives"
+ ],
+ "id": "LOE-0001",
+ "name": "Detect and respond",
+ "objectives": [],
+ "replaces": null,
+ "schema": "goals-line/1",
+ "takes_in": [
+  "O-01"
+ ]
+}

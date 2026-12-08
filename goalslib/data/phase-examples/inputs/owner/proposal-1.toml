@@ -1,0 +1,14 @@
+schema = "phase-proposal/1"
+id = "prop-line-1"
+by = "model:drafter"
+taken_by = "person:a.rivera"
+
+[source]
+file = "lines.txt"
+text = "Find and remove persistence on workstations."
+
+[becomes]
+library = "goals"
+kind = "line"
+id = "LOE-0001"
+text = "Find and remove persistence on workstations."
