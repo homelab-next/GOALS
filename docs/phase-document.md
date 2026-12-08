@@ -1,7 +1,7 @@
 # The phase document of GOALS: the hand-off for the next module
 
 For the author of PLANS (and anything else that reads `GOALS_<time>.md`). It says what `goals phase` hands back: every item kind, its ID
-shape, and the keys each carries. The contract is `contract-17.md` (revision 3); `phase-spec.md` says what the module does; this says what
+shape, and the keys each carries. The contract is `contract-17.md` (revision 4); `phase-spec.md` says what the module does; this says what
 you can rely on when you read the data block (the last section of the document, a `phase-document/1`). Read the data, never the text above
 it. A decimal or a model's words are never a number here: where a field is absent or null, nothing was said.
 
@@ -27,18 +27,32 @@ effect Strat2Task retired stays `current` and a `proposed` row `P-RET-<goal>` as
 
 - **`group`** (goals): the ID of the goal's line. **`under`** (goals): `[the line's ID]`; both are in the hash. Lines and authorities have
   neither. A goal rests on its line and on the chain through `rests_on`: rows `{input, id}` for the effect (`E-nn`), each objective it sits
-  under (`O-nn`) and the line, `input` being the data hash of the document that holds the item.
-- **`concerns`** (goals): the sorted list of what the effect it rests on concerns, copied: `<library>:<id>` (`hunt:T1053.005`, `harden:M1018`)
-  or a subject word (a space in Strat2Task's phrase is a hyphen here: `scheduled-tasks`). This is what a plan uses to find the library items
-  that could serve the goal; fold the hyphen if you match a word against a record's own. In the hash. Absent where the effect concerns
-  nothing. It is checked against a catalogue snapshot only where one was handed in (a gap says what is not in it).
+  under (`O-nn`), **each task under the effect that is `current`** (`T-nn`: the task items of the Strat2Task document, beside the effect and
+  objective) and the line, `input` being the data hash of the document that holds the item. Where the line or an authority was handed in
+  inside a folder, its row carries `member`, the hash of that one record, and `input` is the folder's hash (D8): a change to that record is
+  visible. A retired task has no row; a `proposed` one has none either.
+- **`concerns`** (goals): the sorted union of what the effect it rests on concerns AND what every task under that effect concerns (tasks in
+  state `current`; a `proposed` task's concerns are not relied on and the assumption `ASM-task-proposed` says so; a `retired` task's are left
+  out). Each entry is one token: `<token>:<id>` (`hunt:T1053.005`, `clear:T1053.005`, `harden:M1018`; split at the FIRST colon, an ID may hold
+  colons) or a subject word of letters, digits and hyphens (a space in Strat2Task's phrase is a hyphen here: `scheduled-tasks`); anything else
+  is left out and `ASM-concerns-dropped` says how many. This is what a plan uses to find the library items that could serve the goal, and it
+  now holds what the tasks need, not only the effect: a task that concerns `clear:T1053.005` makes that entry a concern of its goal. Fold the
+  hyphen if you match a word against a record's own. In the hash. Absent where nothing concerns anything. It is checked against a catalogue
+  snapshot only where one was handed in (a gap says what is not in it).
+- **Which role does a step.** GOALS carries no role and no task text: they are Strat2Task's. The goal's `rests_on` names its tasks (`T-nn`,
+  `input` the data hash of the Strat2Task document), so a later module that is handed that document too reads each task's own `concerns` and
+  its `shown` `Role` there. **To know which role does a step, hand PLANS the Strat2Task document as well** (the one named in this document's
+  `built_from`, the newest handed in). Without it PLANS can match a step by `concerns` but cannot say who does it.
 - **`measure`** (goals): the effect's measure of effectiveness, copied: `{id, kind: "moe", indicator, target, target_in_words}`. `target` is a
   whole number, a boolean, `{op, value}` or null; where it is null and `target_in_words` is null, no target was stated and a gap
   `GAP-no-target` says so. Absent where the effect has no measure (a gap `GAP-no-measure`): then nothing can show the goal was reached.
+  Also absent where the effect's measure has `kind` null: it says neither performance nor effectiveness, so it is no measure for a goal and
+  the gap `GAP-measure-kind` says what would close it (state the kind in Strat2Task); it is never read as `moe`.
 - **`shown`** (printed as columns; for the reader, not the program): a goal has `Period` (the period, or `not given`), `Rests on` (the effect
-  and objective IDs), `Decides` (the roles of the authorities that cover the goal, or `no authority covers it`) and `Success` (the indicator
+  and objective IDs, then `; tasks ` and the IDs of the tasks relied on), `Decides` (the roles of the authorities that cover the goal, or `no authority covers it`) and `Success` (the indicator
   and its target, only where the effect has a measure). A line has `Period`; an authority `Valid` (its dates and, if past, `lapsed`).
-  `Concerns` is not a `shown` label: HUB prints the column from the field.
+  That is four columns, the most a table may have (D11): nothing further is shown. `Concerns` is not a `shown` label: HUB prints the column
+  from the field. A goal table reads with the headline, which says the counts (`2 goals on 2 lines for the period`).
 - **`beside`** (goals; outside the hash, never a change): what a handed-in record says about the measure the goal carries. `Recorded` is a
   value a `phase-outcome/1` recorded for that measure (`<date>: <indicator> = <value>`); `Scored` is a row of an EVAL ledger about the
   measure or the goal (`<score>`). Each row has `text` (carried), `input` (the hash of the record) and `id` (the record's own, or for a
@@ -60,7 +74,7 @@ shipped document):
 
 ```json
 {"id":"LOE-0001","kind":"line","shown":[{"label":"Period","text":"the first quarter of 2027"}],"state":"current","text":"Detect and respond: A persistence mechanism on a workstation is found within a day."}
-{"beside":[{"id":"out-weekly-check","input":"5004eab1...","label":"Recorded","text":"2026-12-15: count at the weekly check = 0"},{"id":"ROW-goals-unexplained-scheduled-tasks","input":"07abed97...","label":"Scored","text":"partly"}],"concerns":["hunt:T1053.005","scheduled-tasks"],"group":"LOE-0001","id":"GOAL-LOE-0001-E-01","kind":"goal","measure":{"id":"unexplained-scheduled-tasks","indicator":"count at the weekly check","kind":"moe","target":0,"target_in_words":null},"shown":[{"label":"Period","text":"the first quarter of 2027"},{"label":"Rests on","text":"E-01, O-01"},{"label":"Decides","text":"Head of Incident Response; Security Programme Director"},{"label":"Success","text":"count at the weekly check: 0"}],"state":"current","text":"By the end of the first quarter of 2027: Every new scheduled task on a workstation is known and explained.","under":["LOE-0001"]}
+{"beside":[{"id":"out-weekly-check","input":"9f3ad40a...","label":"Recorded","text":"2026-12-15: count at the weekly check = 0"},{"id":"ROW-goals-unexplained-scheduled-tasks","input":"07abed97...","label":"Scored","text":"partly"}],"concerns":["clear:T1053.005","hunt:T1053.005","scheduled-tasks"],"group":"LOE-0001","id":"GOAL-LOE-0001-E-01","kind":"goal","measure":{"id":"unexplained-scheduled-tasks","indicator":"count at the weekly check","kind":"moe","target":0,"target_in_words":null},"shown":[{"label":"Period","text":"the first quarter of 2027"},{"label":"Rests on","text":"E-01, O-01; tasks T-01, T-02"},{"label":"Decides","text":"Head of Incident Response; Security Programme Director"},{"label":"Success","text":"count at the weekly check: 0"}],"state":"current","text":"By the end of the first quarter of 2027: Every new scheduled task on a workstation is known and explained.","under":["LOE-0001"]}
 ```
 
 ## The rest of the document, as it matters to a reader
@@ -69,14 +83,17 @@ shipped document):
   goal whose effect Strat2Task retired (`P-RET-<goal>`, cause the upstream item). None is applied. **`for_a_person`** lists them with every gap
   whose `for` is `person`; a gap for a person is shown once, under "Needs a person", and section 5 holds the others.
 - **`gaps`**: `GAP-no-chain`, `GAP-no-lines`, `GAP-under-no-goal-<O-nn>` (an objective no goal rests on), `GAP-line-names-<LOE>`,
-  `GAP-line-<LOE>` (a line with no goal), `GAP-no-authority`, `GAP-no-cover` (goals no authority covers), `GAP-no-measure`, `GAP-no-target`,
+  `GAP-line-<LOE>` (a line with no goal), `GAP-no-authority`, `GAP-no-cover` (goals no authority covers), `GAP-no-measure`, `GAP-measure-kind` (an effect whose measure has no kind), `GAP-no-target`,
   `GAP-concerns` (an entry a handed-in catalogue does not hold), `GAP-recheck`, `GAP-lines-<file>`, `GAP-kept`, `GAP-input`.
 - **`changes`**: exactly the items whose hash or state differ from the earlier document, each with a `cause` (`record`, `argument`,
   `upstream-item`, `decision`, `proposal`, `owner-line`) and, where two inputs caused it, `also`. A proposed item is never in it.
 - **`assumptions`**: `ASM-period` (no period was given), `ASM-goal-words`, `ASM-line-kind`, `ASM-authority`, `ASM-upstream-proposed` (the
-  Strat2Task items no person confirmed: no goal rests on them) and `ASM-concerns-dropped`.
+  Strat2Task items no person confirmed: no goal rests on them), `ASM-task-proposed` (the tasks no person confirmed: what they concern is not
+  relied on) and `ASM-concerns-dropped`.
+- **Lessons**: an item of LEARN's document is addressed to this module by its key `for` (`goals`); a document that predates the key, with no
+  `for` on any item, is read by the shown label `For`.
 - **`unused`**: what was understood and set aside (an outcome that records no value of a measure here, an EVAL ledger with no row for one, a
   model's decision) with `fault: false`; what could not be used at all with `fault: true`. The exit code is 3 for those.
 
 What this module does NOT say: whether a goal is met (a `beside` row is a recording, not a verdict), which library item to use, or which task
-serves a goal: PLANS reads Strat2Task's tasks (`under` an effect) beside this document and matches by `concerns`.
+serves a goal beyond naming the tasks it rests on: PLANS matches by `concerns` and reads each task's role in the Strat2Task document.

@@ -363,3 +363,50 @@ What was still awkward in reading Strat2Task's document:
 - **An effect with a measure whose `kind` is null** (revision 3 allows it) is treated as having no measure of effectiveness: the goal
   carries none and `GAP-no-measure` says so.
 - **A LEARN item has no key for who it is for** except the `shown` row `For`, a label for a reader, so that is what is read.
+
+## Phase: following revision 4
+
+The vendored spine, its registry file and `docs/contract-17.md` are HUB's at revision 4, byte for byte (the seven spine files; every import is
+relative, so no import path had to change); `describe --json` says `part17_revision: 4`. The suite is 543 tests, none skipped, HUB and
+Strat2Task beside; `goalslib/lint.py` is unchanged and no existing test was loosened.
+
+The seam the PLANS module found. PLANS turns a goal into steps by matching the goal's `concerns` against library catalogues, but a goal copied
+only what its EFFECT concerns, so what the TASKS under the effect concern never reached it (in the shipped example the task T-02, which
+concerns `clear:T1053.005`, never became a step). Now:
+
+- **A goal's `concerns` is the sorted union of what its effect concerns and what every task under the effect concerns.** A task is under an
+  effect when the effect is in its `under` or is its `group`. Only a task in state `current` is relied on; a `proposed` task's concerns are
+  not, and the assumption `ASM-task-proposed` names it; a `retired` task's are left out (no assumption: nothing is waiting). Cycle 1 of the
+  shipped example: `GOAL-LOE-0001-E-01` had `hunt:T1053.005, scheduled-tasks` and now has `clear:T1053.005, hunt:T1053.005,
+  scheduled-tasks`; `GOAL-LOE-0002-E-02` had and has `harden:M1018, hunt:T1003.001` (its tasks concern only the same entries).
+- **The goal rests on its tasks.** `rests_on` gains a row `{input: the Strat2Task document's hash, id: T-nn}` for each task relied on, beside the
+  effect and the objectives, and `Rests on` (shown) says `E-01, O-01; tasks T-01, T-02`. GOALS does not copy a role or a task's words: a later
+  module that is handed the Strat2Task document too reads each task's own `concerns` and `Role` there (`docs/phase-document.md` says: to know
+  which role does a step, hand PLANS the Strat2Task document as well). `detail` and `shown` carry nothing for it: a `shown` row would break the
+  four-column limit, and `detail` is never used.
+- **What moves a goal.** A task that concerns something new, or a task retired or newly confirmed, changes the goal (its hash, through
+  `rests_on`, or its `concerns`). The cause is the task (`upstream-item`, the task's ID, a retired one allowed by C14) where the effect's words and
+  measure read as they did, else the effect. Cycle 2 of the example (T-05 retired; its concern `scheduled-tasks` is also the effect's) now
+  changes `GOAL-LOE-0001-E-01` (cause T-05, its concerns the same, one row fewer in `rests_on`); the old test "changes no goal" said the
+  opposite and was replaced with the new reading. An old `rests_on` row of a task the chain now holds in another state is not carried over.
+- **Tolerating Strat2Task's `member`.** Strat2Task's `rests_on` rows may carry `member`; nothing here reads its `rests_on`, so nothing changed.
+  The upstream fixtures are Strat2Task's examples as that repository's working tree has them (only `member` rows differ from the earlier copy).
+- **`member` on our rows.** A line or authority record inside a folder is rested on by `{input: the folder's hash, id, member: the record's
+  hash}` (D8); one handed in by itself, or also by itself, has no `member`. A test changes one record and sees only that member move.
+- **LEARN's `for`.** An item is addressed to this module by its key `for`; the shown label `For` is read only for a document in which no item
+  has the key (one that predates revision 4). A label saying `goals` on an item whose `for` says another module is not read.
+- **Concern entries** are one token each: `<token>:<id>`, split at the first colon (an ID may hold colons), or a word of letters, digits and
+  hyphens (the contract's `CONCERN_REF` and `CONCERN_WORD`); an underscore, a dot or a space makes an entry unusable, left out, counted in
+  `ASM-concerns-dropped` (for tasks as for effects).
+- **A measure whose `kind` is null is no measure for a goal** (it was folded into `GAP-no-measure`): the goal carries none, never read as `moe`,
+  and a distinct gap `GAP-measure-kind` says the measure does not say whether it measures performance or effectiveness and what would close
+  it (state the kind in Strat2Task). An effect with no measure at all is still `GAP-no-measure`.
+- **Tables.** A goal has four `shown` rows (Period, Rests on, Decides, Success) and a line one, so no table passes four `shown` columns and
+  nothing goes on the line under it; `Concerns` is the field's own column. The counts a reader wants are in the headline (`2 goals on 2 lines
+  for the period`); the line items carry no count, as a count in a line's words or `shown` would move the line whenever a goal came or went.
+- **Examples** regenerated by running the library (byte-compared): 65, 63 and 96 lines (63 before for cycle 1; the second document gains the
+  one change row). Every one passes HUB's independent checker alone and with its inputs, `--registry` the vendored file, and the whole kit.
+
+Still awkward: a goal's `concerns` no longer says which task each entry came from (read the tasks' own `concerns` in the Strat2Task document,
+named by the `rests_on` rows); an effect with no task under it concerns only what it says itself; and a task is under an effect only through
+`under` or `group` (a task that sits under an objective with no effect has no goal to carry its concerns).

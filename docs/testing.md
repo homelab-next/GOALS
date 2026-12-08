@@ -72,6 +72,6 @@ same files.
 ## HUB beside
 
 The tests that hold this library against HUB (the spine equal to HUB's, the conformance kit, the independent checker) run where
-HUB sits beside this repository AND its `hublib/phasedoc.py` says the same `REVISION` of part 17 as the vendored spine (2). A HUB
-that has moved on judges a newer contract (revision 3 asks that a gap for a person be printed once, not twice), so they skip, saying why.
+HUB sits beside this repository AND its `hublib/phasedoc.py` says the same `REVISION` of part 17 as the vendored spine (4). A HUB
+that has moved on judges a newer contract, so they skip, saying why.
 `GOALS_HUB=DIR` names another checkout of HUB (read only), for example one at the commit this spine was copied from.
