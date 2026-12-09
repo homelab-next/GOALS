@@ -119,6 +119,11 @@ shipped document):
 - **Rows about one item** (revision 6). When two or more rows that came from lessons or proposals (waiting, or applied in this document) concern the same item, the item carries one `beside` row
   `Also about this item` for each, `{label, id, text}` with no `input` (`id` is a row of this document: a waiting row's ID, or the item an applied change is about), made afresh for each document and never carried, and the document holds ONE gap for a person, `these concern the same item and may not all be wanted`, with `items` the row IDs (`GAP-same-item`), only while at least one of them still waits.
   GOALS chooses between none of them, and deciding one does not decide the other. A lesson names an existing item of GOALS in `concerns` as `goals:<ID>`; that item, not the new row it becomes, is what it concerns.
+- **Rank of a line.** A `goals-line/1` record may state `rank`: a whole number of 1 or more, 1 the most important; two lines may share one. `phase` lays it beside the line's item as one `beside`
+  row labelled `Rank`, text `<n>, where 1 is the most important` (for example `2, where 1 is the most important`), `input` the line record's hash and `id` the record's ID; it prints as `LOE-0001: Rank: 1, where
+  1 is the most important`. Where the record states none, nothing is said and the document is the one made before. Anything else than a whole number of 1 or more (zero, a negative, a text, a flag, a fraction) is read as
+  stating none, with an assumption `ASM-rank-<line ID>`, and `goals check` names it as a `RANK` problem. A row is outside the item's hash, so a changed rank is the replaced row (it cites the record), never a `changes` row.
+  GOALS does nothing else with it: it does not sort by it and does not judge it. A line item of a retired line has no row. One small example, `goalslib/data/phase-examples/ranked/`, shows it.
 - **Folders** are every file under them (revision 5.1); `rests_on.member` is the record's own hash. A catalogue is a positional input like any other.
 - **`unused`**: what was understood and set aside (an outcome that records no value of a measure here, an EVAL ledger with no row for one, a
   model's decision) with `fault: false`; what could not be used at all with `fault: true`. The exit code is 3 for those.

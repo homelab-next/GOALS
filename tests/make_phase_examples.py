@@ -54,12 +54,27 @@ def build(dest):
     code, out, err = run(["phase", str(first), str(fx.UP2), str(learn), str(decided), str(recorded), str(scored), "--case", fx.CASE, "--made-at", fx.T2,
                           "--out", str(documents)])
     assert code == 0, err
+    build_ranked(dest)
     return dest
+
+
+def build_ranked(dest):
+    """ranked/: ONE small example of lines that state `rank` (the first line 1, the second 2): the chain, the ranked lines and the authorities of
+    `inputs/`, cycle 1. The line items carry a `beside` row `Rank`; nothing else differs from the unranked cycle 1."""
+    dest = Path(dest)
+    lines, documents = dest / "ranked" / "lines", dest / "ranked" / "documents"
+    documents.mkdir(parents=True, exist_ok=True)
+    for n, (name, objectives, end, rank) in enumerate((("Detect and respond", ["O-01"], "A persistence mechanism on a workstation is found within a day.", 1),
+                                                        ("Reduce the attack surface", ["E-02"], "A standard account cannot read the credential store.", 2)), 1):
+        fx.write(lines, f"LOE-000{n}.json", fx.line_record(n, name, objectives, end, rank=rank))
+    code, out, err = run(["phase", str(fx.UP1), str(lines), str(dest / "inputs" / "authorities"), "--case", fx.CASE, "--made-at", fx.T1,
+                          "--period", fx.PERIOD, "--out", str(documents)])
+    assert code == 0, err
 
 
 def main(argv):
     if argv[:1] == ["--ship"]:
-        for name in ("inputs", "documents"):
+        for name in ("inputs", "documents", "ranked"):
             if (SHIPPED / name).exists():
                 shutil.rmtree(SHIPPED / name)
         build(SHIPPED)

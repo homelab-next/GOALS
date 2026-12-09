@@ -24,7 +24,7 @@ class Shipped(unittest.TestCase):
     def test_making_the_examples_again_gives_the_shipped_bytes(self):
         dest = tmp(self)
         make.build(dest)
-        for name in ("inputs", "documents"):
+        for name in ("inputs", "documents", "ranked"):
             self.assertEqual(tree(dest / name), tree(fx.BASE / name), name)
 
     @unittest.skipUnless((S2T / "cycle1" / "S2T_20261210T090000Z.md").is_file(), "Strat2Task is not beside this repository")
@@ -45,6 +45,14 @@ class Shipped(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(phasedoc.check(path, registry=REGISTRY)[0], [])
                 self.assertEqual(phasedoc.check(path, given[name], registry=REGISTRY)[0], [])
+
+    def test_the_ranked_example_passes_both_checkers_and_only_its_lines_carry_a_rank_row(self):
+        doc = fx.BASE / "ranked" / "documents" / "GOALS_20261212T090000Z.md"
+        given = [fx.UP1, fx.BASE / "ranked" / "lines", fx.BASE / "inputs" / "authorities"]
+        self.assertEqual(phasedoc.check(doc, given, registry=REGISTRY)[0], [])
+        ranks = {i["id"]: [b["text"] for b in i.get("beside", []) if b["label"] == "Rank"] for i in data_of(doc)["items"]}
+        self.assertEqual({k: v for k, v in ranks.items() if v}, {"LOE-0001": ["1, where 1 is the most important"], "LOE-0002": ["2, where 1 is the most important"]})
+        self.assertIn("LOE-0001: Rank: 1, where 1 is the most important", doc.read_text(encoding="utf-8"))
 
     def test_cycle_1_is_complete_with_no_gap_the_degraded_one_has_gaps_and_a_waiting_proposal(self):
         one, degraded = data_of(fx.BASE / "documents" / "GOALS_20261212T090000Z.md"), data_of(fx.BASE / "documents" / "GOALS_20261211T090000Z.md")

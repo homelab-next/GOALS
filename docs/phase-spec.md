@@ -45,5 +45,5 @@ strat2task` is dropped in favour of `phase`. Its record commands stay.
   on the same effect and sits on the same line. Its period, wording, measure and concerns move without making a new goal.
 - **A line that names an objective names its effects**: one goal for each current effect of the objective; the goal rests on the effect and
   its objective(s). An objective is under a goal when a goal rests on it or on one of its effects.
-- **Lines and a period in GOALS's record schema**: a `goals-line/1` record, with the optional keys `takes_in` (IDs of objectives and effects
+- **Lines and a period in GOALS's record schema**: a `goals-line/1` record, with the optional keys `rank` (a whole number of 1 or more, 1 the most important; laid beside the line's item as a `Rank` row), `takes_in` (IDs of objectives and effects
   of the chain) and `period` (the owner's words); `--period` gives the period for a line that has none of its own. See `docs/notes.md`.

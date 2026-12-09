@@ -78,7 +78,7 @@ almost nothing else, it changes almost nothing and says so.
     goals phase [INPUT ...] [--case ID] [--made-at TIME] [--out DIR] [--context DIR] [--period TEXT] [--json]   (--catalogue FILE, repeatable, still works)
 
 The inputs, in any order: Strat2Task's phase document (the chain); the owner's lines in GOALS's record schema (`goals-line/1`, a
-folder of them, with the optional keys `takes_in`, the IDs of the objectives or effects of the chain the line takes in, and
+folder of them, with the optional keys `rank` (a whole number of 1 or more, 1 the most important: a `Rank` row beside the line's item, nothing else), `takes_in`, the IDs of the objectives or effects of the chain the line takes in, and
 `period`); `goals-authority/1` records; the owner's own text, whose lines become lines of effort only through a proposal a
 person took; its own earlier document; LEARN's document (every item addressed to `goals` becomes a proposed row of its own, applied only by a person's accept; a document with nothing for `goals` is one `read` row); decisions; catalogue snapshots, handed in like any input (`--catalogue FILE` is the older spelling); an
 outcome's recorded value for a goal's measure and an EVAL ledger row (each shown `beside` the goal that carries the measure: it

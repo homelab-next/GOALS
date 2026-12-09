@@ -503,6 +503,14 @@ Spine, registry and contract are HUB's at 6.1 byte for byte; `describe` says `pa
 `counts` is the `unused` wording always; the older words are gone. P6 and P7 were already so (a decision not whole is `unused` with `fault: true` and has no `read` row; a decision
 whose lesson is not handed in is another module's). A document made with no list and no decision is unchanged except `version` and the hashes that follow it.
 
+## Phase: the rank of a line (version 0.3.0)
+
+A `goals-line/1` record may state `rank` (HUB's `docs/orient.md`: the hub reads it as the priority of a finding). `phase` lays it beside the line's item as a `beside` row `Rank` with the text
+`<n>, where 1 is the most important`: a bare digit as the text made the spine's 17.8 check (every `beside` string is skipped everywhere in the text) blank that digit inside `made_at`, so both checkers
+refused the document; the longer text is the designer's ruling, and HUB reads the whole number the text starts with. A bad rank is read as none (assumption `ASM-rank-<ID>`, and a `RANK` problem in `goals check`).
+`beside` is outside the hash, so a changed rank is the replaced row citing the record, not a `changes` row. A rank-less document is byte-identical to the one made before (the three shipped cycles are unchanged; a new
+`ranked/` example holds the only rank).
+
 ## What is pinned to the hub
 
 The spine code is held byte-equal to HUB's; `registry.toml` is a consistent part of HUB's (every entry it holds equals HUB's, HUB may hold more); `contract-17.md` equals HUB's while both report the same `part17_revision` and `part17_patch`.

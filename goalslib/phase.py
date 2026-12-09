@@ -49,6 +49,7 @@ NO_PERIOD_TEMPLATE = "By the end of the period (not given): {statement}"
 LISTED = 4                       # the IDs a gap that sums up many items names before it says "and N more"
 RETIRE_WORD = re.compile(r"\bretire\b", re.I)
 ALSO_ABOUT = "Also about this item"
+RANK = "Rank"                                  # the beside row of a line whose record states `rank`
 SAME_ITEM = "these concern the same item and may not all be wanted"
 PERIOD_NAMED = re.compile(r"\bperiod(?::| to| of| is)\s+([^.;\n]{1,60})", re.I)       # a lesson that names a period: `period: 2027 Q1`
 
@@ -213,6 +214,9 @@ class Line:
         period = ctx.text(rec.get("period"), inp.name, 200) if isinstance(rec.get("period"), str) else ""
         self.period = period or None
         self.replaces = rec.get("replaces") if isinstance(rec.get("replaces"), str) else None
+        rank = rec.get("rank")                                # a whole number of 1 or more; anything else is read as stating none
+        self.rank = rank if isinstance(rank, int) and not isinstance(rank, bool) and rank >= 1 else None
+        self.bad_rank = "rank" in rec and self.rank is None
 
     @property
     def text(self):
@@ -757,7 +761,11 @@ class Run:
             if not placed:
                 self.ctx.skip(inp, "an EVAL ledger with no row for a measure or a goal here: it edits no goal", False)
         for ident, item in list(self.final.items()):
-            rows = [dict(r) for r in item.get("beside", []) if r.get("label") != ALSO_ABOUT]
+            line = self.held.lines.get(ident)
+            # a line record handed in says its rank now: an earlier `Rank` row is replaced by it, or goes where the record states none
+            rows = [dict(r) for r in item.get("beside", []) if r.get("label") != ALSO_ABOUT and not (line is not None and r.get("label") == RANK)]
+            if line is not None and line.rank is not None and item["state"] != "retired":
+                rows.append({"label": RANK, "text": f"{line.rank}, where 1 is the most important", "input": line.input.sha256, "id": line.id})
             rows += [r for r in new.get(ident, []) if r not in rows]
             rows += self.same.get(ident, [])
             rows.sort(key=lambda r: (r["label"], r["text"], r.get("input", ""), r.get("id", "")))
@@ -776,6 +784,9 @@ class Run:
             return line_item(line, period, merged(rows, self.final.get(line.id), self.handed))
         self.settle(line.id, make, self.rec_cause(line.input, line.id), self.rec_cause(line.input, line.id),
                     [("period", pcause, old_choice(self.final.get(line.id), "Period"))])
+        if line.bad_rank:
+            self.ctx.assume(f"ASM-rank-{line.id}"[:99], f"The rank of line {line.id} is not a whole number of 1 or more and was read as stating none.",
+                            "the rank of the line")
         if line.bad_takes:
             self.ctx.assume("ASM-takes-in", f"{plural(line.bad_takes, 'entry')} of takes_in in the line records ha"
                             f"{'s' if line.bad_takes == 1 else 've'} no ID of an objective or an effect and was left out.",

@@ -706,6 +706,9 @@ def _check_lines(fold, rep):
         file, rec = fold.recs["line"][rid]
         _check_common(fold, rep, "line", rid, file, rec, {"name": _isstr, "objectives": _liststr, "end_state": _isstr})
         _caps(rep, file, rec, (("objectives", SUB_CAP, "G37"),))
+        rank = rec.get("rank")      # optional, read by `phase` only: a whole number of 1 or more, 1 the most important; two lines may share one
+        if "rank" in rec and not (isinstance(rank, int) and not isinstance(rank, bool) and rank >= 1):
+            rep.hard("RANK", file, "`rank` is a whole number of 1 or more (1 the most important): the line is read as stating none")
         _expect_gap(rep, file, rec, rec.get("name") == "", "name not stated")
         _expect_gap(rep, file, rec, rec.get("end_state") == "", GAP["no_end_state"])
         if isinstance(rec.get("objectives"), list):

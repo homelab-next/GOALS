@@ -1,0 +1,18 @@
+{
+ "content_hash": "d0f27f61a5bc29ec055d5a310e073b6741fcfb086d34f13f8c9015196114f716",
+ "created": "2026-01-10",
+ "defaults": [],
+ "end_state": "A standard account cannot read the credential store.",
+ "gap_notes": [
+  "line groups no objectives"
+ ],
+ "id": "LOE-0002",
+ "name": "Reduce the attack surface",
+ "objectives": [],
+ "rank": 2,
+ "replaces": null,
+ "schema": "goals-line/1",
+ "takes_in": [
+  "E-02"
+ ]
+}
