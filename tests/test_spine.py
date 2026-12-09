@@ -41,8 +41,10 @@ def registry_problems(copy, hub):
                 else:
                     for field, said in item.items():
                         there = held[item["token"]].get(field)
-                        # a list HUB's entry has grown (a new schema, a new alias) still holds every item of the copy's
-                        ok = (all(x in there for x in said) if isinstance(said, list) and isinstance(there, list) else there == said)
+                        # a list or a table HUB's entry has grown (a new schema, alias or kind) still holds every item of the copy's
+                        ok = (all(x in there for x in said) if isinstance(said, list) and isinstance(there, list)
+                              else all(there.get(k) == v for k, v in said.items()) if isinstance(said, dict) and isinstance(there, dict)
+                              else there == said)
                         if not ok:
                             problems.append(f"{key} {item['token']}: {field} differs from HUB's")
         elif key not in hub:
