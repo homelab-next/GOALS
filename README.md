@@ -55,7 +55,7 @@ goals phase   # nothing handed in: exit 0, and the document says what it needs
 goals phase goalslib/data/phase-examples/upstream/S2T_20261210T090000Z.md goalslib/data/phase-examples/inputs/lines goalslib/data/phase-examples/inputs/authorities --case C-EXAMPLE --made-at 2026-12-12T09:00:00Z --period "the first quarter of 2027"
 goals phase goalslib/data/phase-examples/upstream/S2T_20261210T090000Z.md goalslib/data/phase-examples/inputs/lines goalslib/data/phase-examples/inputs/authorities --made-at 2026-12-12T09:00:00Z --json
 goals phase goalslib/data/phase-examples/upstream/S2T_20261210T090000Z.md goalslib/data/phase-examples/inputs/owner --made-at 2026-12-11T09:00:00Z
-goals outcome new goals GOAL-LOE-0001-E-01
+goals outcome new goalslib/data/phase-examples/documents/GOALS_20261212T090000Z.md GOAL-LOE-0001-E-01
 goals issue new --phase goals
 ```
 
@@ -75,12 +75,12 @@ document, the owner's lines of effort and operation and a period, and hands back
 when, along which lines, and who may decide what. PLANS reads that document next. Handed its own earlier document and
 almost nothing else, it changes almost nothing and says so.
 
-    goals phase [INPUT ...] [--case ID] [--made-at TIME] [--out DIR] [--context DIR] [--catalogue FILE]... [--period TEXT] [--json]
+    goals phase [INPUT ...] [--case ID] [--made-at TIME] [--out DIR] [--context DIR] [--period TEXT] [--json]   (--catalogue FILE, repeatable, still works)
 
 The inputs, in any order: Strat2Task's phase document (the chain); the owner's lines in GOALS's record schema (`goals-line/1`, a
 folder of them, with the optional keys `takes_in`, the IDs of the objectives or effects of the chain the line takes in, and
 `period`); `goals-authority/1` records; the owner's own text, whose lines become lines of effort only through a proposal a
-person took; its own earlier document; LEARN's document (what is addressed to `goals`); decisions; catalogue snapshots; an
+person took; its own earlier document; LEARN's document (every item addressed to `goals` becomes a proposed row of its own, applied only by a person's accept; a document with nothing for `goals` is one `read` row); decisions; catalogue snapshots, handed in like any input (`--catalogue FILE` is the older spelling); an
 outcome's recorded value for a goal's measure and an EVAL ledger row (each shown `beside` the goal that carries the measure: it
 edits no goal and changes no hash). The document holds three kinds of item: `goal` (one for each effect a line takes in;
 an objective a line names stands for its effects), `line` (with its goals directly under it) and `authority` (reference content,
@@ -89,7 +89,7 @@ measure of effectiveness with its target, the period, what it rests on and who d
 fields `concerns` (the sorted union of what the effect concerns and what each `current` task under it concerns, so PLANS can match it to library items; the goal rests on those tasks, and the role of each is in the Strat2Task document, which PLANS is handed as well), `under` and `group`
 (its line). It reads Strat2Task's keys `under`, `concerns` and `state` (an item `proposed` is not relied on and an assumption says
 so; one `retired` gives a proposed retirement for a person to decide), never its `detail`. `--period` is an argument: it is in the
-document's `arguments` and is the cause of a change only it made. Part 17 revision 4 (`describe` says so). Its ID is `GOAL-` and the IDs of its line and of its effect, so it is the
+document's `arguments` and is the cause of a change only it made. Part 17 revision 5, patch 1 (`describe` says so, and `phase.kinds` says that no outcome is written against a goal, a line or an authority). Its ID is `GOAL-` and the IDs of its line and of its effect, so it is the
 same goal while both are. Nothing is invented: what the chain does not hold is a gap, never a goal; no target is ever made up.
 `docs/phase-document.md` is the hand-off for PLANS (every item kind, ID shape and key, with an excerpt of the data),
 `docs/phase-spec.md` is the specification, `docs/notes.md` ("Phase: points settled while building") says what the contract left
@@ -97,8 +97,8 @@ open, and `goalslib/data/phase-examples` holds the examples, made by running the
 
 Exit codes of `phase`: 0 a document was made, whatever it lists as assumed or as a gap; 3 a document was made and an input could
 not be used (unreadable, cut, a hand-edited data block or text); 1 the file to write exists; 2 a bad argument or a path that does
-not exist. `--out DIR` needs `--made-at` and writes `GOALS_<time>.md`, never over a file. `goals outcome new` and `goals issue new`
-print the blank forms (`phase-outcome/1`, `phase-issue/1`). The read-only MCP server has a sixth tool, `goals_phase`.
+not exist. `--out DIR` needs `--made-at` and writes `GOALS_<time>.md`, never over a file. `goals phase --help` prints usage and exits 0. `goals outcome new DOCUMENT ITEM` and `goals issue new [DOCUMENT [ITEM]]`
+print the blank forms (`phase-outcome/1`, `phase-issue/1`) with the item, the document and the `id` filled in. The read-only MCP server has a sixth tool, `goals_phase`.
 
 **The export toward Strat2Task is retired (2026-12-08).** GOALS reads Strat2Task now: `goals export --for strat2task` and
 `goals-context/1` are gone, and `phase` replaces them. The record commands and `goals authorities` stay.

@@ -410,3 +410,55 @@ concerns `clear:T1053.005`, never became a step). Now:
 Still awkward: a goal's `concerns` no longer says which task each entry came from (read the tasks' own `concerns` in the Strat2Task document,
 named by the `rests_on` rows); an effect with no task under it concerns only what it says itself; and a task is under an effect only through
 `under` or `group` (a task that sits under an objective with no effect has no goal to carry its concerns).
+
+## Phase: following revision 5
+
+The vendored spine (the seven files), its registry file and `docs/contract-17.md` are HUB's at revision 5, patch 1, byte for byte (every import is
+relative, so no import path changed); `describe --json` says `part17_revision: 5`, `part17_patch: 1` and `phase.kinds` as `[{kind, acts}]` for `goal`, `line`
+and `authority`, all `acts: false`, equal to the registry's. `goalslib/lint.py` is unchanged and no existing test was loosened; five assertions that
+said what revision 4 read (a lesson's cause `upstream-item`, its `read` effect, a lesson naming no goal being a gap, two gaps with one wording)
+were changed to say what revision 5 reads, each as strict as before.
+
+- **A lesson reaches this module (E1; the loop's misfit 9).** Every item of a handed-in document of another module whose `for` is `goals` is read, whatever
+  its state there; GOALS no longer reads only LEARN's. One lesson is one `read` row (`proposed`, `applied`, `rejected`, `nothing-to-change`) and its
+  own `proposed` row with the cause `{kind: lesson, input, id}`, listed under "Needs a person". A lesson that names goals (a `GOAL-` ID, or a chain
+  ID that is a goal's effect) is a change to each goal it names: `retired` where it says `retire`, else `changed`. A lesson that names no goal is a
+  NEW item to take or leave: GOALS holds nothing else a lesson could be about, so the proposed item is a `line` (`LOE-` and the next number) with the
+  lesson's words and no record behind it; accepting it applies nothing (a person writes the line record), and a reject retires it. This is a judgement
+  call of this adoption; the kit's lesson for an unnamed thing is the case. Where the goal a lesson names is retired already, or its period is as
+  the lesson says, nothing is proposed and the lesson is `nothing-to-change`.
+- **What an accept applies.** Retire a goal; move a goal's period where the lesson says `period: <words>` (also `period to`, `period of`, up to 60
+  characters, to the next full stop or semicolon). The period moves only where nothing else gives it: a line record's own `period`, or `--period`,
+  would put it back the next run, so there the row stays and says `accepted, and this module does not know how to apply it: a person edits the input`.
+  A move needs the chain and the line to be handed in again (the goal is made again for the new period); without them nothing can be remade. The
+  `changes` row's cause is the decision; the lesson is the one cause in `also`. Everything is idempotent: handed in again, the same accept
+  proposes and changes nothing (`nothing-to-change`).
+- **Only a person counts.** A `model:` or `persona:` decision about a lesson is `read` `counts-for-nothing` and an `unused` row (`fault: false`);
+  the row stays and the lesson is still `proposed`. A decision whose hash is not the lesson item's is `stale`. A decision on GOALS's own row (the
+  older way, `about.library` `goals`) works as before. A LEARN document that holds nothing for goals is ONE `read` row, `none-for-this-module`,
+  its `id` the document's name (this is what failed HUB's loop test: goals-2 and goals-3).
+- **Folders (E4, 5.1).** The spine reads every file under a folder (depth 4, at most 1000); a record deep in a folder is read and rested on by
+  `{input: the folder's hash, id, member: the record's file hash}`; an `unused` row names a record inside a folder by its relative path. A
+  Strat2Task strategy folder is not an input of GOALS (its chain is the phase document), but one handed in is a `built_from` row of kind `folder`,
+  no fault and no `unused` row.
+- **Catalogue, help, forms (E8, E9).** A catalogue handed in as a path is an input (it already was: `--catalogue FILE` is the older spelling and gives
+  the same bytes); `goals phase --help` prints usage and exits 0 and writes nothing. `goals outcome new DOCUMENT ITEM` and `goals issue new
+  [DOCUMENT [ITEM]]` fill the item, its hash, the document and the ready `id` (`out-`/`iss-` and 8 hex digits, the spine's `records.form`) and say first
+  that no outcome is written against a goal, line or authority (`acts: false`). The older `outcome new LIBRARY ITEM` stays.
+- **Gaps with the same wording are one gap (E5).** Two or more objectives under no goal are `GAP-under-no-goal` with `items`; two or more lines with
+  no goal are `GAP-line-no-goal` with `items`; one of either keeps its old ID and sentence. `unused` rows that say the same are still one row each
+  (not asked).
+- **The loop.** HUB's loop walk (`tests/loop/run_loop.py`, read only) was run into a folder of ours with a private copy of the runner (its form
+  fill expected the old outcome form and PLANS's now fills the `id`; nothing in HUB changed): GOALS documents 1, 2 and 3 pass HUB's independent
+  checker alone and with the inputs the loop test hands them, `--registry` HUB's file, 0 problems and 0 notes. Goals-2 and goals-3 carry the ONE
+  `none-for-this-module` row. The walk's second round (the replay) stopped in the runner at LEARN's proposal, which is not GOALS's.
+- **Examples** regenerated by running the library (byte-compared): 64, 63 and 95 lines; the lesson of cycle 2 is a `proposed` row with the cause
+  `lesson` and one `read` row `proposed`. Every one passes HUB's independent checker alone and with its inputs, and the whole kit, with the
+  rules `a-lesson-for-this-module-is-proposed-and-a-persons-accept-applies-it`, `a-models-decision-about-a-lesson-counts-for-nothing`,
+  `phase-help-works` and `a-catalogue-is-an-input`. A length is only ever reported.
+
+Still awkward: a lesson that names no goal becomes a proposed `line` with nothing behind it; the period a lesson names is read from its words (`period:
+...`), as GOALS has no structure to read it from; and the Strat2Task examples GOALS holds as its upstream are those of Strat2Task's last commit (its
+working tree was being regenerated for revision 5 while this was made, so the test that holds the copy equal to the sibling's examples reports
+the difference until GOALS copies the new ones).
+

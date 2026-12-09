@@ -1,7 +1,7 @@
 # The phase document of GOALS: the hand-off for the next module
 
 For the author of PLANS (and anything else that reads `GOALS_<time>.md`). It says what `goals phase` hands back: every item kind, its ID
-shape, and the keys each carries. The contract is `contract-17.md` (revision 4); `phase-spec.md` says what the module does; this says what
+shape, and the keys each carries. The contract is `contract-17.md` (revision 5, patch 1); `phase-spec.md` says what the module does; this says what
 you can rely on when you read the data block (the last section of the document, a `phase-document/1`). Read the data, never the text above
 it. A decimal or a model's words are never a number here: where a field is absent or null, nothing was said.
 
@@ -79,19 +79,29 @@ shipped document):
 
 ## The rest of the document, as it matters to a reader
 
-- **`proposed`**: a line made from the owner's text that nobody took (`item: null`), a goal a lesson suggests changing (`P-<goal>-<lesson>`), a
-  goal whose effect Strat2Task retired (`P-RET-<goal>`, cause the upstream item). None is applied. **`for_a_person`** lists them with every gap
+- **`proposed`**: a line made from the owner's text that nobody took (`item: null`), a goal a lesson suggests changing (`P-<goal>-<lesson>`, cause
+  `{kind: lesson, input: the lesson document's hash, id: the item's ID}`), a new `line` item that holds a lesson naming no goal (`item: null`,
+  cause the lesson), a goal whose effect Strat2Task retired (`P-RET-<goal>`, cause the upstream item). None is applied. **`for_a_person`** lists them with every gap
   whose `for` is `person`; a gap for a person is shown once, under "Needs a person", and section 5 holds the others.
-- **`gaps`**: `GAP-no-chain`, `GAP-no-lines`, `GAP-under-no-goal-<O-nn>` (an objective no goal rests on), `GAP-line-names-<LOE>`,
-  `GAP-line-<LOE>` (a line with no goal), `GAP-no-authority`, `GAP-no-cover` (goals no authority covers), `GAP-no-measure`, `GAP-measure-kind` (an effect whose measure has no kind), `GAP-no-target`,
+- **`gaps`**: `GAP-no-chain`, `GAP-no-lines`, `GAP-under-no-goal-<O-nn>` (an objective no goal rests on; two or more are ONE gap `GAP-under-no-goal` with `items`), `GAP-line-names-<LOE>`,
+  `GAP-line-<LOE>` (a line with no goal; two or more are ONE gap `GAP-line-no-goal` with `items`), `GAP-no-authority`, `GAP-no-cover` (goals no authority covers), `GAP-no-measure`, `GAP-measure-kind` (an effect whose measure has no kind), `GAP-no-target`,
   `GAP-concerns` (an entry a handed-in catalogue does not hold), `GAP-recheck`, `GAP-lines-<file>`, `GAP-kept`, `GAP-input`.
 - **`changes`**: exactly the items whose hash or state differ from the earlier document, each with a `cause` (`record`, `argument`,
   `upstream-item`, `decision`, `proposal`, `owner-line`) and, where two inputs caused it, `also`. A proposed item is never in it.
 - **`assumptions`**: `ASM-period` (no period was given), `ASM-goal-words`, `ASM-line-kind`, `ASM-authority`, `ASM-upstream-proposed` (the
   Strat2Task items no person confirmed: no goal rests on them), `ASM-task-proposed` (the tasks no person confirmed: what they concern is not
   relied on) and `ASM-concerns-dropped`.
-- **Lessons**: an item of LEARN's document is addressed to this module by its key `for` (`goals`); a document that predates the key, with no
-  `for` on any item, is read by the shown label `For`.
+- **Lessons** (revision 5, E1): every item of a handed-in document of another module whose key `for` is `goals` is read, whatever its state there
+  (`proposed` or `current`; a `retired` one is withdrawn and proposes nothing); a document that predates the key, with no `for` on any item, is read by
+  the shown label `For`. Each is one `read` row (`kind: lesson`, `input` the document's hash, `id` the item's ID) and its own `proposed` row. A
+  person's `phase-decision/1` whose `about` names the lesson item (library `learn`, the item's ID and hash) accepts or rejects it here. Accept
+  applies what GOALS knows how to apply: retire a goal the lesson names and says to `retire`; move a goal's period where the lesson says `period:
+  <words>` (or `period to`, `period of`) and neither the line record nor `--period` gives it. The `changes` row has the decision as its cause and the
+  lesson in `also`. Otherwise the row stays and says `accepted, and this module does not know how to apply it: a person edits the input`
+  (the decision and the lesson are `nothing-to-change`). Reject removes the row (a line it proposed is retired) and it is not proposed again while
+  the lesson is the same. A `model:` or `persona:` decision counts for nothing. A LEARN document with nothing for goals is ONE `read` row,
+  `effect: none-for-this-module`, `id` the document's name.
+- **Folders** are every file under them (revision 5.1); `rests_on.member` is the record's own hash. A catalogue is a positional input like any other.
 - **`unused`**: what was understood and set aside (an outcome that records no value of a measure here, an EVAL ledger with no row for one, a
   model's decision) with `fault: false`; what could not be used at all with `fault: true`. The exit code is 3 for those.
 
