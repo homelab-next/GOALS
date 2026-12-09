@@ -79,16 +79,30 @@ def _s(value):
     return json.dumps("" if value is None else str(value), ensure_ascii=True)
 
 
-def form(schema, library="", id="", sha256="", document="", phase="", file="", text="", line="", file_sha256=""):
-    """The blank form of a record, in TOML, with what is known filled in. A person fills the rest; `problems` then holds it."""
+NOT_ACTED_ON = "this kind of item is not something an outcome is written against"
+
+
+def ready_id(prefix, library, item_id, item_sha256):
+    """The `id` an outcome (`out-`) or an issue (`iss-`) form is made with (17.9, E9): the prefix and the first 8 hex digits of the SHA-256 of the
+    canonical JSON of [library, the item's ID, the item's own hash]."""
+    return prefix + sha256_of([library, item_id, item_sha256])[:8]
+
+
+def form(schema, library="", id="", sha256="", document="", phase="", file="", text="", line="", file_sha256="", acts=True):
+    """The blank form of a record, in TOML, with what is known filled in. A person fills the rest; `problems` then holds it. An outcome or an
+    issue form made for an item has its `id` filled (17.9, E9); an outcome form for an item whose kind has `acts: false` starts with a comment
+    that says no outcome is written against it."""
     schema = SCHEMAS.get(schema, schema)
+    named = bool(library and id and sha256)
     def ref_block(name):
         return f"[{name}]\nlibrary = {_s(library)}\nid = {_s(id)}\nsha256 = {_s(sha256)}\n"
 
     if schema == OUTCOME:
-        return (f"# {OUTCOME}: what was done about one item. Written once; a correction is a new record naming the old one.\n"
+        return ((f"# {NOT_ACTED_ON}\n" if not acts else "") +
+                f"# {OUTCOME}: what was done about one item. Written once; a correction is a new record naming the old one.\n"
                 f"schema = {_s(OUTCOME)}\n"
-                f"# id = \"\"   # optional: a plain token, so that a module can cite this record by it (without one, by its hash)\n"
+                + (f"id = {_s(ready_id('out-', library, id, sha256))}   # filled in: a plain token, so that a module can cite this record by it\n" if named else
+                   "# id = \"\"   # optional: a plain token, so that a module can cite this record by it (without one, by its hash)\n") +
                 f"document = {_s(document)}   # the data hash of the document acted on: a hint\n"
                 f"result = \"\"   # {', '.join(RESULTS)}\n"
                 f"what = \"\"   # one line; required for {' and '.join(NEEDS_WHAT)}\n"
@@ -101,7 +115,8 @@ def form(schema, library="", id="", sha256="", document="", phase="", file="", t
     if schema == ISSUE:
         return (f"# {ISSUE}: a note made on the spot when something got in the way. No analysis.\n"
                 f"schema = {_s(ISSUE)}\n"
-                f"# id = \"\"   # optional: a plain token, so that a module can cite this record by it (without one, by its hash)\n"
+                + (f"id = {_s(ready_id('iss-', library, id, sha256))}   # filled in: a plain token, so that a module can cite this record by it\n" if named else
+                   "# id = \"\"   # optional: a plain token, so that a module can cite this record by it (without one, by its hash)\n") +
                 f"phase = {_s(phase)}   # the module's token, so it can be routed when no item is named\n"
                 f"kind = \"\"   # {', '.join(ISSUE_KINDS)}\n"
                 f"what = \"\"   # one line\n"

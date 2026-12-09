@@ -69,6 +69,8 @@ PHASE = {
     # contract 17.7: what `phase` says about itself
     "inputs": ["phase-document", "record", "folder", "catalogue", "text"],
     "item_kinds": ["goal", "line", "authority"],
+    # revision 5, E2: whether an operator can do an item of the kind and write an outcome against it; the registry says the same
+    "kinds": [{"kind": "goal", "acts": False}, {"kind": "line", "acts": False}, {"kind": "authority", "acts": False}],
     "id_shape": {"goal": "GOAL-LOE-[0-9]{4,}-[OE]-[0-9]{2,}", "line": "LOE-[0-9]{4,}", "authority": "AUT-[0-9]{4,}"},
     "same_thing": {
         "goal": "the same while it rests on the same objective or effect of the chain and sits on the same line: its ID is GOAL-, "
@@ -95,6 +97,7 @@ def build():
     return {
         "schema": contract.DESCRIBE, "contract": CONTRACT,
         "part17_revision": phasedoc.REVISION,
+        "part17_patch": phasedoc.PATCH,
         "library": TOKEN, "version": __version__,
         "title": "Guidance, objectives, authorities, lines of effort and strategy: records, gaps and exports",
         "schemas": {name: dict(rule) for name, rule in SCHEMAS.items()},

@@ -2,6 +2,9 @@
 # `status`: built, outline (an outline only: no code yet) or reference (the conformance kit's invented module).
 # `kinds`: the item kinds and the shape (a regular expression, whole-ID match) of each kind's IDs; an empty shape is not known yet.
 # `schemas`: the schemas the module writes, read from its own describe where it has one.
+# `acts`: per item kind, whether an operator can DO the item and write an outcome against it (17.9, revision 5 E2): true for a plan step,
+#   a collection, a task, a hand-written work item; false for what only describes or judges (a limit, a goal, a line, an authority, an
+#   objective, an effect, a strategy, a lead, a look, a proposal, a legend kind, EVAL's own kinds). Every kind has a flag.
 # `citable` (optional): per record schema, the lists of the record whose rows may be cited, and the key of each row that is its ID (17.4).
 
 [[module]]
@@ -16,6 +19,8 @@ aliases = ["attackhunt"]
 schemas = ["hunt-outcome/1"]
 [module.kinds]
 plan = "T[0-9]{4}(\\.[0-9]{3})?"
+[module.acts]
+plan = true
 
 [[module]]
 token = "clear"
@@ -30,6 +35,9 @@ schemas = ["clear-afteraction/1", "clear-answer/1", "clear-lead/1", "clear-ledge
 [module.kinds]
 response = "T[0-9]{4}(\\.[0-9]{3})?"
 action = "[a-z][a-z0-9-]*"
+[module.acts]
+response = true
+action = true
 
 [[module]]
 token = "harden"
@@ -43,6 +51,8 @@ aliases = ["attackharden"]
 schemas = ["harden-plan/1"]
 [module.kinds]
 measure = "M[0-9]{4}"
+[module.acts]
+measure = true
 
 [[module]]
 token = "assess"
@@ -59,6 +69,11 @@ state = "state:M[0-9]{4}"
 detect = "detect:T[0-9]{4}(\\.[0-9]{3})?"
 restore = "restore:[a-z-]+"
 sustain = "sustain:[a-z-]+"
+[module.acts]
+state = true
+detect = true
+restore = true
+sustain = true
 
 [[module]]
 token = "s2t"
@@ -76,6 +91,12 @@ objective = "O-[0-9]{2,}"
 effect = "E-[0-9]{2,}"
 task = "T-[0-9]{2,}"
 word = "WORD-[a-z]+"
+[module.acts]
+strategy = false
+objective = false
+effect = false
+task = true
+word = false
 
 [[module]]
 token = "learn"
@@ -94,6 +115,13 @@ look = "LOK-[0-9]{4,}"
 proposal = "PRP-[0-9]{4,}"
 analysis = "ANC-[0-9]{4,}"
 decision = "DEC-[0-9]{4,}"
+[module.acts]
+lesson = false
+lead = false
+look = false
+proposal = false
+analysis = false
+decision = false
 
 [[module]]
 token = "asq"
@@ -110,6 +138,11 @@ question = "ASQ-[0-9]{4,}"
 assignment = "ASG-[0-9]{4,}"
 answer = "ANS-[0-9]{4,}"
 decision = "DEC-[0-9]{4,}"
+[module.acts]
+question = false
+assignment = true
+answer = false
+decision = false
 
 [[module]]
 token = "goals"
@@ -128,6 +161,13 @@ line = "LOE-[0-9]{4,}"
 goal = "GOAL-LOE-[0-9]{4,}-[OE]-[0-9]{2,}"
 authority = "AUT-[0-9]{4,}"
 decision = "DEC-[0-9]{4,}"
+[module.acts]
+document = false
+objective = false
+line = false
+goal = false
+authority = false
+decision = false
 
 [[module]]
 token = "loadout"
@@ -152,6 +192,19 @@ utility = "util\\.[a-z0-9-]+@[0-9]+"
 tool = "tool\\.[a-z0-9-]+@[0-9]+"
 memory = "mem\\.[a-z0-9-]+@[0-9]+"
 unknown = "unknown\\.[a-z0-9-]+@[0-9]+"
+[module.acts]
+loop = false
+sop = false
+action = false
+role = false
+persona = false
+skill = false
+knowledge = false
+objective = false
+utility = false
+tool = false
+memory = false
+unknown = false
 
 [[module]]
 token = "detect"
@@ -169,6 +222,12 @@ fixture = "fix\\.[a-z0-9-]+@[0-9]+"
 correlation = "corr\\.[a-z0-9-]+@[0-9]+"
 request = "DRQ-[0-9]{4,}"
 decision = "DEC-[0-9]{4,}"
+[module.acts]
+rule = false
+fixture = false
+correlation = false
+request = true
+decision = false
 
 [[module]]
 token = "publish"
@@ -186,6 +245,12 @@ standard = "std\\.[a-z0-9-]+@[0-9]+"
 product = "PRD-[0-9]{4,}"
 feedback = "FBK-[0-9]{4,}"
 decision = "DEC-[0-9]{4,}"
+[module.acts]
+template = false
+standard = false
+product = true
+feedback = false
+decision = false
 
 [[module]]
 token = "plans"
@@ -205,6 +270,14 @@ decision = "DEC-[0-9]{4,}"
 step = "STEP-[0-9]{4,}"
 collection = "COL-[0-9]{4,}"
 limit = "LIM-[0-9]{4,}"
+[module.acts]
+item = true
+criteria = false
+outcome = false
+decision = false
+step = true
+collection = true
+limit = false
 
 [[module]]
 token = "dissect"
@@ -221,6 +294,11 @@ plan = "fk\\.[a-z0-9-]+@[0-9]+"
 label = "[a-z]+\\.[a-z0-9-]+@[0-9]+"
 record = "ANL-[0-9]{4,}"
 decision = "DEC-[0-9]{4,}"
+[module.acts]
+plan = true
+label = false
+record = false
+decision = false
 
 [[module]]
 token = "eval"
@@ -232,13 +310,22 @@ status = "built"
 title = "Effectiveness, Variances, Assessment, Ledger: how to score what was done against what was planned"
 aliases = []
 schemas = ["eval-ledger/1"]
-citable = [{schema = "eval-ledger/1", list = "row", id = "row"}, {schema = "eval-ledger/1", list = "objective", id = "row"}]
+citable = [
+  {schema = "eval-ledger/1", list = "row", id = "row", note = "A row is cited by its `row` ID. The `item` and `item_sha256` of a row name an item of a phase document and carry THAT item's own hash in THAT document, never the hash of a row some other document made about it (17.9, revision 5 E3); `row` and `row_sha256` name the guide row the item was scored on."},
+  {schema = "eval-ledger/1", list = "objective", id = "row", note = "An objective row is cited by its `row` ID; the item hashes it names are the items' own (17.9, revision 5 E3)."},
+]
 [module.kinds]
 row = "ROW-[a-z][a-z0-9]{1,15}-[A-Za-z0-9][A-Za-z0-9._:@-]*"
 measure-row = "MEAS-[a-z][a-z0-9]{1,15}-[A-Za-z0-9][A-Za-z0-9._:@-]*"
 objective = "OBJ-[a-z][a-z0-9]{1,15}-[A-Za-z0-9][A-Za-z0-9._:@-]*"
 word = "WORD-(item|measure|objective)-[a-z-]+"
 rule = "RULE-[0-9]{2}"
+[module.acts]
+row = false
+measure-row = false
+objective = false
+word = false
+rule = false
 
 [[module]]
 token = "path"
@@ -254,6 +341,10 @@ schemas = []
 inventory = ""
 pivot = ""
 playbook = ""
+[module.acts]
+inventory = false
+pivot = true
+playbook = true
 
 [[module]]
 token = "case"
@@ -266,6 +357,7 @@ title = "Case Analysis & Synthesis Environment: the workbench an analyst runs a 
 aliases = ["workbench", "research-workbench"]
 schemas = []
 [module.kinds]
+[module.acts]
 
 [[module]]
 token = "hub"
@@ -278,6 +370,7 @@ title = "Human-agent Unified Broker: the shared contract, the registry and the p
 aliases = ["hublib"]
 schemas = ["phase-decision/1", "phase-document/1", "phase-issue/1", "phase-outcome/1", "phase-proposal/1"]
 [module.kinds]
+[module.acts]
 
 [[module]]
 token = "notes"
@@ -293,3 +386,7 @@ schemas = []
 note = "NOTE-[0-9]{3,}"
 task = "TASK-[0-9]{3,}"
 word = "WORD-[a-z]+"
+[module.acts]
+note = true
+task = true
+word = false

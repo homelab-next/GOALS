@@ -8,7 +8,7 @@ DATA = Path(__file__).resolve().parent / "data" / "registry.toml"
 TOKEN = re.compile(r"[a-z][a-z0-9]{1,15}")
 SHARED = ("library-answer/1", "library-catalogue/1", "library-describe/1")
 KEYS = ("token", "aliases", "name", "package", "command", "language", "status", "title", "kinds", "schemas")
-OPTIONAL = ("citable",)                    # the lists of a record whose rows may be cited: [{schema, list, id}] (17.4)
+OPTIONAL = ("citable", "acts")                    # the lists of a record whose rows may be cited: [{schema, list, id}] (17.4)
 
 
 class Registry:
@@ -39,6 +39,13 @@ class Registry:
         shape = module["kinds"].get(kind) if module and isinstance(kind, str) else None
         return re.compile(shape) if shape else None
 
+    def acts(self, token, kind):
+        """Whether an operator can do an item of this kind and write an outcome against it (17.9, E2): True or False; None where the module
+        or the kind is not known (a kind with no flag is never guessed)."""
+        module = self.find(token)
+        flag = (module.get("acts") or {}).get(kind) if module and isinstance(kind, str) else None
+        return flag if isinstance(flag, bool) else None
+
     def citable(self, schema):
         """[(list key, id key)] of the lists of a record of this schema whose rows a cause or a `rests_on` may cite (17.4); [] where none."""
         return [(row["list"], row["id"]) for m in self.modules.values() for row in m.get("citable", []) if row["schema"] == schema]
@@ -53,12 +60,16 @@ class Registry:
 
 def listed(module):
     """A module as it is printed: its kinds as rows {kind, shape}, so that a kind's name is never a key."""
-    return {**module, "kinds": [{"kind": kind, "shape": shape} for kind, shape in module["kinds"].items()]}
+    acts = module.get("acts") or {}
+    return {**{k: v for k, v in module.items() if k != "acts"}, "kinds": [{"kind": kind, "shape": shape, **({"acts": acts[kind]} if kind in acts else {})}
+                                for kind, shape in module["kinds"].items()]}
 
 
 def _module(row):
     got = {key: row[key] for key in KEYS}
     got.update({key: row[key] for key in OPTIONAL if key in row})
+    if set(got.get("acts", {})) - set(got["kinds"]):
+        raise ValueError(f"{got['token']}: acts names a kind the module does not have")
     if not TOKEN.fullmatch(got["token"]):
         raise ValueError(f"not a token: {got['token']}")
     return got

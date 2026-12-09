@@ -878,7 +878,7 @@ class Readable(Case):
 class Describe(unittest.TestCase):
     def test_it_says_which_revision_it_vendors_and_everything_17_7_asks(self):
         said = describe.build()
-        self.assertEqual(said["part17_revision"], 4)
+        self.assertEqual((said["part17_revision"], said["part17_patch"]), (5, 1))
         phase_block = said["phase"]
         for key in ("inputs", "item_kinds", "id_shape", "same_thing", "catalogues", "siblings", "reference_content", "case_work", "complete_input"):
             self.assertIn(key, phase_block)
@@ -887,6 +887,12 @@ class Describe(unittest.TestCase):
         for kind, shape in phase_block["id_shape"].items():
             self.assertTrue(re.compile(shape))
         self.assertIn("GOAL-", phase_block["same_thing"]["goal"])
+
+    def test_phase_kinds_says_for_each_kind_that_no_outcome_is_written_against_it_as_the_registry_does(self):
+        kinds = describe.build()["phase"]["kinds"]
+        self.assertEqual(kinds, [{"kind": "goal", "acts": False}, {"kind": "line", "acts": False}, {"kind": "authority", "acts": False}])
+        for row in kinds:
+            self.assertIs(REGISTRY.acts("goals", row["kind"]), row["acts"])
 
     def test_the_kinds_the_registry_lists_are_the_registrys_shapes(self):
         goals_entry = REGISTRY.modules["goals"]

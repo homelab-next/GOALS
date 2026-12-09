@@ -12,7 +12,7 @@ from .support import REPO
 HUB = Path(os.environ.get("GOALS_HUB") or REPO.parent / "HUB")
 FILES = ("phasedoc.py", "records.py", "inputs.py", "canon.py", "text.py", "danger.py", "registry.py", "data/registry.toml")
 SPINE = REPO / "goalslib" / "spine"
-REVISION = 4          # the revision of part 17 the vendored files follow (goalslib.spine.phasedoc.REVISION says the same)
+REVISION = 5          # the revision of part 17 the vendored files follow (goalslib.spine.phasedoc.REVISION says the same)
 
 
 def hub_revision():
@@ -39,6 +39,7 @@ class SpineStandsAlone(unittest.TestCase):
     def test_the_vendored_revision_is_the_one_this_test_names_and_the_contract_text_says_it(self):
         from goalslib.spine import phasedoc
         self.assertEqual(phasedoc.REVISION, REVISION)
+        self.assertEqual(phasedoc.PATCH, 1)       # revision 5.1: a folder is every file under it
         self.assertIn(f"**Part 17, revision {REVISION}.**", (REPO / "docs" / "contract-17.md").read_text(encoding="utf-8"))
 
     def test_it_imports_the_standard_library_and_itself_only(self):
