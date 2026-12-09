@@ -495,15 +495,15 @@ class Cycles(Case):
         first, old = self.first()
         data, _, code = make([old, fx.UP2], made_at=fx.T2)
         self.assertEqual(code, 0)
-        (change,) = data["changes"]                                        # T-05 is retired: its concerns were also the effect's own
-        self.assertEqual((change["item"], change["change"], change["cause"]["kind"], change["cause"]["id"]),
-                         ("GOAL-LOE-0001-E-01", "changed", "upstream-item", "T-05"))
+        # T-05 is retired: its concerns were also the effect's own; the refreshed Strat2Task document also stops relying on T-04
+        self.assertEqual([(c["item"], c["change"], c["cause"]["kind"], c["cause"]["id"]) for c in data["changes"]],
+                         [("GOAL-LOE-0001-E-01", "changed", "upstream-item", "T-05"), ("GOAL-LOE-0002-E-02", "changed", "upstream-item", "T-04")])
         was, now = by_id(first)["GOAL-LOE-0001-E-01"], by_id(data)["GOAL-LOE-0001-E-01"]
         self.assertEqual(now["concerns"], was["concerns"])
         self.assertEqual([r["id"] for r in was["rests_on"] if r["id"].startswith("T-")], ["T-01", "T-02", "T-05"])
         self.assertEqual([r["id"] for r in now["rests_on"] if r["id"].startswith("T-")], ["T-01", "T-02"])
         self.assertEqual(shown(now)["Rests on"], "E-01, O-01; tasks T-01, T-02")
-        self.assertEqual(by_id(data)["GOAL-LOE-0002-E-02"]["sha256"], by_id(first)["GOAL-LOE-0002-E-02"]["sha256"])
+        self.assertEqual(shown(by_id(data)["GOAL-LOE-0002-E-02"])["Rests on"], "E-02, O-02; tasks T-03")
         up2 = upstream(fx.UP2)["sha256"]
         self.assertTrue(all(any(r["input"] == up2 for r in g["rests_on"]) for g in goals(data)))     # re-pointed to the new document
 

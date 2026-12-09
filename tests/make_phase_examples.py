@@ -39,6 +39,15 @@ def build(dest):
     goal = next(i for i in data["items"] if i["id"] == "GOAL-LOE-0001-E-01")
     drop = next(i for i in data["items"] if i["id"] == "GOAL-LOE-0002-E-02")
     learn = fx.learn_document(inputs, goal["id"])
+    # the second Strat2Task document changes this goal too (a task it stood on is retired): the person decides on the goal as the second
+    # document reads it, so the decision is made from a first reading of cycle 2 that is not kept
+    trial = dest / "trial"
+    trial.mkdir()
+    code, out, err = run(["phase", str(first), str(fx.UP2), "--case", fx.CASE, "--made-at", fx.T2, "--out", str(trial)])
+    assert code == 0, err
+    seen = json.loads((trial / out.strip()).read_text(encoding="utf-8").split("```json phase-document/1\n")[1].split("\n```")[0])
+    shutil.rmtree(trial)
+    drop = next(i for i in seen["items"] if i["id"] == drop["id"])
     decided = fx.decision(inputs, drop["id"], drop["sha256"])
     recorded = fx.outcome(inputs, goal["id"], goal["sha256"], goal["measure"]["id"], 0)
     scored = fx.ledger(inputs, goal["measure"]["id"])
