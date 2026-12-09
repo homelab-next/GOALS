@@ -462,3 +462,21 @@ Still awkward: a lesson that names no goal becomes a proposed `line` with nothin
 working tree was being regenerated for revision 5 while this was made, so the test that holds the copy equal to the sibling's examples reports
 the difference until GOALS copies the new ones).
 
+
+## Phase: following revision 5, patch 2
+
+The vendored spine (seven files), its registry file and `docs/contract-17.md` are HUB's at revision 5, patch 2, byte for byte (no import path changed);
+`describe --json` says `part17_revision: 5`, `part17_patch: 2`. `goalslib/lint.py` is unchanged and no test was loosened.
+
+- **Why it failed.** Strat2Task, PLANS and LEARN now write 5.2 documents, and the older spine computed another hash for them, so GOALS's cycle-2 and
+  cycle-3 documents in HUB's loop test said `the input S2T_... has no row in built_from`.
+- **H1.** An item of a handed-in document with `for` = `goals` is GOALS's own `proposed` row only with `asks: "change"`. With `asks: "attention"`
+  or no `asks` it is one `read` row (`effect: noted`, `from`, `text`) and nothing else; one `ASM-asks` assumption says so when any had no `asks`. A
+  decision about such an item is `nothing-to-change`. The `none-for-this-module` row for a LEARN document with nothing for goals stays. The test fixtures
+  that make lessons now mark them `asks: change` (they test the change path); two assertions about a document before revision 4 (shown label `For`, no
+  `asks`) say the item is noted and nothing is proposed; one new test covers `attention` and no `asks`.
+- **Examples.** Strat2Task's cycle-2 example was copied again (cycle 1 is unchanged); GOALS's examples were made again by the make script and
+  byte-compared (64, 63 and 95 lines). Every document passes HUB's independent checker alone and with its inputs, and the whole kit, including
+  `an-item-for-attention-is-not-a-decision`.
+- **The loop.** HUB's walk (read only) into a folder of ours: GOALS documents 1, 2 and 3 pass `hublib.lint` with the inputs the loop test hands them,
+  `--registry` HUB's file, 0 problems and 0 notes. A length or a screen count is only reported.

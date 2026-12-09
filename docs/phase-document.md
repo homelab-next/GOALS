@@ -1,7 +1,7 @@
 # The phase document of GOALS: the hand-off for the next module
 
 For the author of PLANS (and anything else that reads `GOALS_<time>.md`). It says what `goals phase` hands back: every item kind, its ID
-shape, and the keys each carries. The contract is `contract-17.md` (revision 5, patch 1); `phase-spec.md` says what the module does; this says what
+shape, and the keys each carries. The contract is `contract-17.md` (revision 5, patch 2); `phase-spec.md` says what the module does; this says what
 you can rely on when you read the data block (the last section of the document, a `phase-document/1`). Read the data, never the text above
 it. A decimal or a model's words are never a number here: where a field is absent or null, nothing was said.
 
@@ -91,7 +91,11 @@ shipped document):
 - **`assumptions`**: `ASM-period` (no period was given), `ASM-goal-words`, `ASM-line-kind`, `ASM-authority`, `ASM-upstream-proposed` (the
   Strat2Task items no person confirmed: no goal rests on them), `ASM-task-proposed` (the tasks no person confirmed: what they concern is not
   relied on) and `ASM-concerns-dropped`.
-- **Lessons** (revision 5, E1): every item of a handed-in document of another module whose key `for` is `goals` is read, whatever its state there
+- **Lessons** (revision 5, E1; 5.2 H1): only an item with `asks: "change"` becomes GOALS's own `proposed` row, as below. An item `for` goals with
+  `asks: "attention"`, or with no `asks`, makes no `proposed` row and no `changes` row: it is ONE `read` row (`kind: lesson`, `effect: noted`, `from` the
+  sending library's token, `text` the item's text exactly), which the spine prints under `### For your attention`; when any such item had no `asks` there is
+  ONE assumption (`ASM-asks`, `stands_for` "an item that is for this module and does not say what it asks"). A decision about such an item is `nothing-to-change`.
+  A document that predates the key `for` has no `asks` either, so its items are read as attention. Every item `for` goals is read, whatever its state there
   (`proposed` or `current`; a `retired` one is withdrawn and proposes nothing); a document that predates the key, with no `for` on any item, is read by
   the shown label `For`. Each is one `read` row (`kind: lesson`, `input` the document's hash, `id` the item's ID) and its own `proposed` row. A
   person's `phase-decision/1` whose `about` names the lesson item (library `learn`, the item's ID and hash) accepts or rejects it here. Accept
