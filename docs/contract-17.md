@@ -1,11 +1,11 @@
 # The family contract, part 17: phase documents
 
-Date: 2026-12-08. **Part 17, revision 5.** Status: built in HUB slice 1; amended the same day by the designer's rulings (`docs/decisions.md`,
+Date: 2026-12-08. **Part 17, revision 6.** Status: built in HUB slice 1; amended the same day by the designer's rulings (`docs/decisions.md`,
 "Rulings on part 17, 2026-12-08"), again after the first two adoptions by the amendments of "Amendments to part 17 after the first two
 adoptions, 2026-12-08" (A1 to A12, which make revision 2), and again after three adoptions by the changes of "Revision 3 of part 17,
 2026-12-08" (C1 to C16, which make revision 3), and again after five adoptions by the changes of "Revision 4 of part 17, 2026-12-08" (D1 to
 D13, which make revision 4), and by five small fixes, "Revision 4.1 of part 17, 2026-12-08" (E1 to E5; `part17_revision` stays 4 and `hub describe --json` adds `part17_patch: 1`), and after the first walk of one story through the five real libraries by the changes of "Revision 5 of part 17, 2026-12-08" (E1 to E10 of that section, which make revision 5: `part17_revision` is 5 and `part17_patch` counts from 0 again; "E1" of revision 5 is never the E1 of 4.1). A library says which revision its vendored spine follows; `hub describe --json`
-prints the revision (`part17_revision`) and the patch (`part17_patch`; 5.2 is patch 2: "Revision 5.2 of part 17, 2026-12-08" in `docs/decisions.md`, H1 to H7). This part is added to the shared contract every library carries. HUB holds the one copy the others
+prints the revision (`part17_revision`) and the patch (`part17_patch`; 6.0 is revision 6, patch 0: "Revision 6 of part 17, 2026-12-09" in `docs/decisions.md`, `docs/revision-6.md`, delegated decisions; 5.2 is patch 2: "Revision 5.2 of part 17, 2026-12-08" in `docs/decisions.md`, H1 to H7). This part is added to the shared contract every library carries. HUB holds the one copy the others
 are tested against. Every shape a library writes is named here exactly; where a rule is a numbered clarification it is in 17.12.
 
 ## 17.1 What a phase module is
@@ -216,7 +216,7 @@ where "or null" is said. Every text is one line (17.12.1). A row that has a `tex
 | `changes` row | `{item, change, cause, also?}` | `item`: an item's ID. `change`: `added`, `changed` or `retired`. `cause`: the one cause of the change. `also`: a list of further causes of the same shape (C3), present only with at least one; both checkers verify every cause in it as they verify `cause` |
 | `proposed` row | `{id, item, change, text, cause, also?}` | `id`: see 17.5. `item`: the ID of the existing item the change is to, or null for a proposed new item. `change`: as in `changes`; a new item is `added`. `text`: the proposal in one line. `cause` and `also`: as in `changes` |
 | cause | `{kind, input?, id?, name?}` | `kind`: `upstream-item`, `decision`, `lesson`, `proposal`, `owner-line`, `answer`, `outcome`, `issue`, `ledger-row`, `record`, `argument`. A cause of kind `argument` (C15) is exactly `{kind: "argument", name: "<argument name>"}`: a change that an argument alone caused, naming an argument that is in `arguments`; it has no `input` and no `id`. For every other kind `input` is needed: the hash of the input that holds the cause (a folder member's hash is allowed); for `outcome`, `issue`, `ledger-row` and `record` the hash of the handed-in record, or of the folder member. `id`: what it names in that input: the upstream item's ID, the decision's or proposal's `id`, the lesson's ID, the line's `ln-` ID, the asked question's ID for an `answer`; for `outcome`, `issue`, `ledger-row` and `record`: the record's own `id` where it has one (an outcome and an issue may carry one: 17.9), for a `ledger-row` the citable ID of the row (17.4), else it is omitted. Present for every kind but `answer`, `outcome`, `issue` and `record` (and required for a `ledger-row`). `name`: the input's name, so that no hash is printed in the text |
-| `read` row | `{kind, input, id, effect, from?, text?}` | `kind`: `decision` or `lesson`. `input`: the hash of the record, or, for a lesson that is an item of a handed-in document (revision 5, E1), the document's data hash. `id`: its ID (the item's ID for such a lesson). `effect`: `applied`, `nothing-to-change`, `stale` or `counts-for-nothing`; for a row of kind `lesson` also `proposed` (the module made, or still holds, a `proposed` row from it), `rejected` (a person's reject removed that row, or had) and `none-for-this-module` (one row for a LEARN document that holds nothing for this module; its `id` is the document's name). A row of kind `decision` never has `proposed`, `rejected`, `none-for-this-module` or `noted`. `noted` (5.2, H1): a lesson item that asks only for attention (`asks: attention`, or `for` with no `asks`) is read once with the effect `noted`; the row then carries `from` (the token of the library of the document that holds the item) and `text` (the item's text), and only such a row has them |
+| `read` row | `{kind, input, id, effect, from?, text?, under?}` | `kind`: `decision` or `lesson`. `input`: the hash of the record, or, for a lesson that is an item of a handed-in document (revision 5, E1), the document's data hash. `id`: its ID (the item's ID for such a lesson). `effect`: `applied`, `nothing-to-change`, `stale` or `counts-for-nothing`; for a row of kind `lesson` also `proposed` (the module made, or still holds, a `proposed` row from it), `rejected` (a person's reject removed that row, or had) and `none-for-this-module` (one row for a LEARN document that holds nothing for this module; its `id` is the document's name). A row of kind `decision` never has `proposed`, `rejected`, `none-for-this-module` or `noted`. `noted` (5.2, H1): a lesson item that asks only for attention (`asks: attention`, or `for` with no `asks`) is read once with the effect `noted`; the row then carries `from` (the token of the library of the document that holds the item) and `text` (the item's text), and only such a row has them. `under` (revision 6): on a row of kind `decision` whose decision COUNTS because it was made under an entry of a list of authorized actions (its maker is not a person), `{entry, level}`: the entry's ID and the level word in force; no other row has it, and a person's decision has none. A decision that does not count under the rule of 17.4 (a) is `counts-for-nothing`, and its `unused` row says why (the reason `records.counts` gave) |
 | `unused` row | `{name, why, fault, role?, count?, names?}` | `name`: the input's name (for a folder member, its path relative to the folder, with `/`: revision 5, E4). `why`: one line. `fault`: true or false (17.2). `role`: `earlier` where it applies. `count` and `names` (revision 5, E5), together or not at all: ONE row for several inputs set aside for the same reason; `name` then says what they are, `names` holds the first five of their names (all of them when there are fewer), `count` the total. Every one of the inputs is listed under `unused`, by this row or by a row of its own, with the `fault` it has |
 | `asked` row | `{id, module, question}` | `module`: a module token |
 | `answers` row | `{asked, input}` | `asked`: the `id` of the question. `input`: the hash of what came back |
@@ -360,7 +360,10 @@ in `revised_from`, never a reused one).
 | `about` | `{library, item, item_sha256, proposal?}`: the item decided (its ID and its `sha256`: the item's own, in the document that holds it, 17.9) and, where there is one, `proposal`: the ID of the `proposed` row it accepts or rejects. For a decision about a lesson (below) `library` is the lesson's library, `item` the lesson item's ID and `item_sha256` that item's hash |
 | `decision` | `accept` or `reject` |
 | `reason` | one line; required for reject |
-| `by`, `made_at` | a `person:` principal, and when. A model's decision counts for nothing: it is `read` with effect `counts-for-nothing` and listed under `unused` with `fault: false` |
+| `by`, `made_at` | a principal, and when. A person's decision counts. Another's counts only under a list of authorized actions (17.4, `counts`; revision 6); otherwise it is `read` with effect `counts-for-nothing` and listed under `unused` with `fault: false` and the reason |
+| `origin` | optional (revision 6): `directed`, `recommended-approved`, `recommended-modified`, `recommended-rejected` or `delegated`. Absent reads as `not stated`. What it says is a claim; it changes nothing the rule decides |
+| `as_role` | optional (revision 6): the role the maker claims to hold, a plain token; a stated claim, not checked here |
+| `under` | `{actions, actions_sha256, entry, level}` (revision 6): the list's ID and hash, the entry's ID, the level word the maker says was in force; required on a decision whose maker is not a person (a decision without it is whole, and counts for nothing) |
 
 It names the item, not the document it was read in, so it still applies in a later cycle. **It applies only while it still matches what it
 was made about:** while `item_sha256` is the item's `sha256` (for a proposed new item, while the `proposed` row whose ID is `proposal` is
@@ -385,8 +388,9 @@ proposed row. An accept for a retired item is `stale`: a retired item never retu
   text says `accepted, and this module does not know how to apply it: a person edits the input`, and the decision is `read` with
   `nothing-to-change`. Reject removes the row, and it is not proposed again while the lesson's hash is unchanged. A decision that names the
   receiving module's own proposed row directly works as before. A decision whose `item_sha256` is no longer the lesson item's hash is `stale`.
-- **(d) Only a person counts.** A `model:` or `persona:` decision about a lesson is `read` with the effect `counts-for-nothing` and listed under
-  `unused` with `fault: false`; the proposed row stays.
+- **(d) A person counts; another maker counts only under a list (revision 6).** A person's decision always counts. A `model:` or `persona:` decision
+  about a lesson counts only by the rule of the next paragraph; where it does not, it is `read` with the effect `counts-for-nothing` and listed under
+  `unused` with `fault: false` and the reason `records.counts` gave (with no list handed in: `no list of authorized actions was handed in`); the proposed row stays.
 - **(e) Every lesson is accounted for.** Every module lists in `read` what it did with EACH lesson addressed to it (a row of kind `lesson`, the
   document's data hash as `input`, the item's ID as `id`; effect `proposed`, `applied`, `rejected`, `nothing-to-change`, `stale` or
   `counts-for-nothing`). When a LEARN document was handed in that holds NO item for this module, ONE `read` row says so (`kind: "lesson"`,
@@ -420,6 +424,38 @@ in whose data was changed by hand is not a document: it is `unusable`. One whose
 decision retires it, or a record of the kinds of 17.5 (an outcome, an issue, a ledger row, a record) that settles it is among the inputs. An input simply left out this time changes nothing; the item is kept and section 5 says it could not be re-checked.
 "Handed in again" means an input with the same `name` as the one the earlier document's `built_from` lists for the hash the item rested on.
 A renamed file is a new input: the old name is not handed in, and nothing is retired because of it.
+
+### Delegated decisions (revision 6)
+
+HUB is handed two records and computes neither: **`hub-actions/1`**, a list of authorized actions issued by a person (`id`, `issued_by`, `made_at`,
+`levels` lowest first, `[[action]]` entries and `[[restraint]]` entries), and **`hub-level/1`** (`id`, `level`, `set_by`, `made_at`, `reason?`). Both are
+inputs of any phase (kinds the registry lists; never `unused`), named in `built_from`, hashed like any record. A list's entry has `id`, `what`,
+`decision` (`accept`, `reject`, `either`), `library` (`*` is any), `about_kind?`, `change?`, `role` (`*` is any), `from_level`, `tell` (`after` or `now`)
+and `checked_by` (a check, or `nothing`; always shown, and no document calls an entry enforced on the strength of its wording). A restraint has `id`,
+`what`, `library`, `about_kind?`, `change?`, `checked_by` and either `never = true` or `only_within` words; `never` overrides every action, and
+`only_within` is read as a restraint that applies (ask first) and is shown as advisory, checked by nothing. Unknown keys are kept and noted; an entry
+with a `decision`, `tell` or level word it does not know is not usable and never allows anything.
+
+**The rule, in the spine (`records.counts(decision, about_item, inputs)`, returning yes or no, the reason and the entry or none), used by every module
+and by both checkers.** In order: (1) `by` is a person: yes, `a person decided`; (2) no `hub-actions/1` among the inputs: no, `no list of authorized
+actions was handed in`; (3) no `under`, or `under.actions` and `under.actions_sha256` name no list handed in: no; (4) the list's `issued_by` is not a
+person: no; (5) a restraint matches (library, `about_kind`, `change`, where given): no, naming it (an `only_within` one: `a restraint applies that only a
+person can read`); (6) `under.entry` names no usable entry, or the entry does not match the `decision` word, the `library` (the decision's
+`about.library`, or the receiving module for a lesson), the `about_kind` (the kind of the module's own item the row concerns), the `change` (the
+lesson's `Change` row) or the `role` (`as_role`, or `*`): no, naming what did not match; (7) the level in force is below the entry's `from_level` in
+the list's order: no; (8) `under.level` differs from the level in force: no, `the decision names a level that was not in force`; (9) otherwise yes,
+`allowed by <entry> at level <word>`. The level in force is the newest `hub-level/1` handed in whose `made_at` is not later than the decision's; none, or a
+word the list does not hold: the lowest word of the list (the second with a note). The old one-argument call answers as steps 1 and 2.
+
+A decision that counts under an entry is applied exactly as a person's would be. The module cites the decision as the cause of the change; the change
+row's `also` holds `{kind: "record", input: <the list's hash>, id: <the entry's ID>}` and the `read` row carries `under`. Both checkers reject a document
+that counts a decision the rule refuses, that reads one the rule accepts as counting for nothing, or that leaves `under` or the list out of the rows.
+`describe --json` says `phase.decisions: "delegable"`.
+
+**Rows that concern the same item (revision 6).** When two or more of a module's own rows that came from lessons or proposals (waiting, or applied in
+this document) concern the same item of its document, each carries a `beside` row `Also about this item` naming the others (ID and text), and the
+document holds ONE gap for a person, `these concern the same item and may not all be wanted`, with `items`. The module does not choose between them;
+deciding one does not decide the other.
 
 ## 17.5 Cycles
 
@@ -639,6 +675,10 @@ handed-in outcome names (by library and ID), one per line (the ID, two spaces, t
 the SHA-256 of the canonical JSON of `[library, item ID, item hash]`, so that a person types only `result`, `what`, `evidence`, `by` and `made_at`.
 `issue new` does the same with `iss-` (the ID of the record, not the lesson ID of 17.12.9). An item whose kind has `acts: false` gets the outcome
 form with a first comment line, `this kind of item is not something an outcome is written against`.
+
+**A notice, `phase-notice/1` (revision 6),** is what `hub case add` writes into `records/notices/` when it files a decision that counts under an entry with
+`tell = "now"`: `id`, `about {library, item, item_sha256}`, `decision`, `by`, `as_role`, `under`, `made_at` (the decision's) and `text` (one line). It is a record
+of the case; delivering it is not the hub's. `tell = "after"` writes nothing at once.
 
 **who says what success looks like.** EVAL does. A phase document says what is to be done.
 EVAL's guide says, for each row, what success would look like and how to score it, drawing on the measures and
@@ -896,6 +936,8 @@ tree: 17.4, 17.12.42. E5 rows that say the same thing are one row (`unused` `cou
 "done" means for planning: 17.9. E7 a carried item is not "not carried": 17.5. E8 catalogues are inputs everywhere, and `phase --help`: 17.2, kit
 rules `a-catalogue-is-an-input` and `phase-help-works`. E9 the forms fill themselves in, `hub missing`: 17.9. E10 the rest of the story's report: 17.12.43,
 17.12.44.
+
+Revision 6.0 (`docs/decisions.md`, "Revision 6 of part 17, 2026-12-09"; `part17_revision: 6`, `part17_patch: 0`; `docs/revision-6.md`): delegated decisions: the records `hub-actions/1`, `hub-level/1` and `phase-notice/1`, the keys `origin`, `as_role` and `under` of a decision, the rule `counts`, the `under` of a `read` row and the list in `also`, rows about the same item, `phase.decisions` in `describe`: 17.3 Rows, 17.4, 17.7, 17.9, the kit rules of 17.8.
 
 Revision 5.2 (`docs/decisions.md`, "Revision 5.2 of part 17, 2026-12-08"; `part17_patch: 2`): H1 an item addressed to a module asks for a change or for attention (`asks`; `noted`; `### For your attention`): 17.3 Rows, 17.4 E1 (f), the kit rule `an-item-for-attention-is-not-a-decision`. H2 the lesson rules do not apply to the module that writes the lessons, and `phase.lessons: "none"`: 17.4 E1 (g), 17.7. H3 a proposed child's words are on its parent's line, and the kit accepts it for a table row: 17.3. H4 `rests_on.member` may name any file and the checker does not look inside one it cannot read: 17.3 Rows. H5 a catalogue with no hash: 17.4. H6 scoring rows, one for each piece of work: 17.9. H7 the clarifications 17.12.45 to 17.12.50.
 

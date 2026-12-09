@@ -16,7 +16,7 @@ from .support import REPO, tmp
 HUB = Path(os.environ.get("GOALS_HUB") or REPO.parent / "HUB")
 FILES = ("phasedoc.py", "records.py", "inputs.py", "canon.py", "text.py", "danger.py", "registry.py")
 SPINE = REPO / "goalslib" / "spine"
-REVISION = 5          # the revision of part 17 the vendored files follow (goalslib.spine.phasedoc.REVISION says the same)
+REVISION = 6          # the revision of part 17 the vendored files follow (goalslib.spine.phasedoc.REVISION says the same)
 
 
 def hub_revision():
@@ -60,8 +60,13 @@ def part17_said(cwd, module):
     return said.get("part17_revision"), said.get("part17_patch")
 
 
-@unittest.skipUnless(hub_revision() == REVISION, "HUB is not beside this repository, or follows another revision of part 17")
+@unittest.skipUnless(hub_revision() is not None, "HUB is not beside this repository")
 class SpineEqualsHub(unittest.TestCase):
+    """Run whenever HUB is beside: a HUB at another revision of part 17 is a failure here, never a silent skip (the vendored files are then stale)."""
+
+    def test_hub_follows_the_revision_the_vendored_files_follow(self):
+        self.assertEqual(hub_revision(), REVISION)
+
     def test_each_file_is_hubs(self):
         for name in FILES:
             with self.subTest(name):
@@ -97,7 +102,7 @@ class SpineStandsAlone(unittest.TestCase):
     def test_the_vendored_revision_is_the_one_this_test_names_and_the_contract_text_says_it(self):
         from goalslib.spine import phasedoc
         self.assertEqual(phasedoc.REVISION, REVISION)
-        self.assertEqual(phasedoc.PATCH, 2)       # revision 5.2: an item for a module asks for a change or for attention
+        self.assertEqual(phasedoc.PATCH, 0)       # revision 6.0: delegated decisions
         self.assertIn(f"**Part 17, revision {REVISION}.**", (REPO / "docs" / "contract-17.md").read_text(encoding="utf-8"))
 
     def test_it_imports_the_standard_library_and_itself_only(self):

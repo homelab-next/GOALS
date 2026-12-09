@@ -16,8 +16,8 @@ from . import registry as registry_module
 from .canon import canonical, sha256, sha256_bytes
 from .text import HEX, TEXT_CAP, TOKEN, is_one_line, is_time, one_line
 
-PATCH = 2                         # revision 5.2 (docs/decisions.md): an item for a module asks for a change or for attention; a proposed child's words; the member of a file that is no record
-REVISION = 5                      # the revision of part 17 this code follows (docs/contract-17.md)
+PATCH = 0                         # revision 6 (docs/decisions.md): delegated decisions; patch counts from 0 again
+REVISION = 6                      # the revision of part 17 this code follows (docs/contract-17.md)
 SCHEMA = "phase-document/1"
 LABEL = "json phase-document/1"
 STATES = ("current", "proposed", "retired")
@@ -90,7 +90,7 @@ _ROW = {
                  "also": (list, 0), "carried": (bool, 0)},
     "asked": {"id": (str, 1), "module": (str, 1), "question": (str, 1)},
     "answers": {"asked": (str, 1), "input": (str, 1)},
-    "read": {"kind": (str, 1), "input": (str, 1), "id": (str, 1), "effect": (str, 1), "from": (str, 0), "text": (str, 0)},
+    "read": {"kind": (str, 1), "input": (str, 1), "id": (str, 1), "effect": (str, 1), "from": (str, 0), "text": (str, 0), "under": (dict, 0)},
     "unused": {"name": (str, 1), "why": (str, 1), "fault": (bool, 1), "role": (str, 0), "count": (int, 0), "names": (list, 0)},
     "suggested_timing": {"text": (str, 1), "label": (str, 1), "carried": (bool, 0)},
 }
@@ -1521,6 +1521,9 @@ def _data_problems(data, registry, file=None):
             add(f"the read row {_short(row.get('id'))}: `from` (the sending module) and `text` come together, and only with the effect noted (5.2 H1)")
         elif row["effect"] == "noted" and not (_oneline(row["from"]) and _oneline(row["text"])):
             add(f"the read row {_short(row.get('id'))}: from and text are one line")
+        elif "under" in row and not (row["kind"] == "decision" and set(row["under"]) == {"entry", "level"}
+                                     and _oneline(row["under"].get("entry")) and _oneline(row["under"].get("level"))):
+            add(f"the read row {_short(row.get('id'))}: `under` is {{entry, level}} and only a decision has it (revision 6)")
     for row in data.get("unused", []):
         if not _oneline(row.get("name")) or not _oneline(row.get("why")) or row.get("role", "earlier") != "earlier":
             add("an unused row is {name, why, fault} and may carry role: earlier, and count with names")
@@ -2001,7 +2004,8 @@ def _input_problems(data, loaded, registry):
             if schema == "phase-outcome/1" and token != "eval" and i.sha256 not in beside_inputs and not view:
                 listed(i.rel, False, "an outcome goes to EVAL")
             about = value.get("about") if isinstance(value.get("about"), dict) else {}
-            if schema == "phase-decision/1" and (about.get("library") == token or _lesson_hit(lessons, about)) and not _person(value.get("by")):
+            if schema == "phase-decision/1" and (about.get("library") == token or _lesson_hit(lessons, about)) \
+                    and not delegation_of(data, value, lessons, token, every)["counts"]:
                 listed(i.rel, False, "a decision that counts for nothing")
     # a proposal or a decision whose ID is empty or not a plain token is reported and not used (C10); an ID that two records hold is
     # used by neither
@@ -2024,6 +2028,15 @@ def _input_problems(data, loaded, registry):
             if (about.get("library") == token or _lesson_hit(lessons, about)) and len(seen.get(i.value["id"], [])) == 1 \
                     and ("decision", i.value["id"]) not in rows_read:
                 add(f"the decision {_short(i.value['id'])} is not under read")
+            elif (about.get("library") == token or _lesson_hit(lessons, about)) and len(seen.get(i.value["id"], [])) == 1 and not view:
+                said = delegation_of(data, i.value, lessons, token, every)                       # revision 6: a decision that counts is not read as counting for nothing
+                row = next(r for r in data.get("read", []) if r.get("kind") == "decision" and r.get("id") == i.value["id"])
+                if said["counts"] == (row.get("effect") == "counts-for-nothing"):
+                    add(f"the decision {_short(i.value['id'])} " + ("counts and is read as counting for nothing" if said["counts"]
+                                                                  else "counts for nothing and is not read so"))
+                want = {"entry": said["entry"]["id"], "level": said["level"]} if said["entry"] else None
+                if row.get("under") != want:
+                    add(f"the read row of the decision {_short(i.value['id'])} " + ("carries `under`, the entry and the level, exactly when the decision counts under an entry"))
     if not view:
         _lesson_problems(data, token, registry, lessons, every, add)                 # E1: each lesson addressed to this module is under read
     # what each item rests on
@@ -2113,11 +2126,20 @@ def _input_problems(data, loaded, registry):
     if old is not None and not view:
         problems += verify_changes(old, data, data.get("changes", []))
     # the causes
-    person_accepts = {a.value["about"].get("item") for a in every if a.kind == "record" and a.value.get("schema") == "phase-decision/1"
-                      and isinstance(a.value.get("about"), dict) and a.value.get("decision") == "accept" and _person(a.value.get("by"))}
-    lesson_accepts = {a.value["about"].get("item") for a in every if a.kind == "record" and a.value.get("schema") == "phase-decision/1"
-                      and isinstance(a.value.get("about"), dict) and a.value.get("decision") in ("accept", "reject") and _person(a.value.get("by"))
-                      and _lesson_hit(lessons, a.value["about"])}                  # E1 (c): a person's decision about a lesson addressed to this module
+    decided = [a.value for a in every if a.kind == "record" and a.value.get("schema") == "phase-decision/1" and isinstance(a.value.get("about"), dict)]
+
+    def accepted(item_id, wanted):
+        """Whether a decision that COUNTS (a person's, or a delegate's under an entry that allows it) accepts the item, or accepts or rejects the
+        lesson `wanted` that the item was made from (E1 (c), revision 6)."""
+        for rec in decided:
+            same = rec["about"].get("item")
+            if same == item_id and rec.get("decision") == "accept" and rec["about"].get("library") == token \
+                    and delegation_of(data, rec, lessons, token, every, item_id)["counts"]:
+                return True
+            if same == wanted and rec.get("decision") in ("accept", "reject") and _lesson_hit(lessons, rec["about"]) \
+                    and delegation_of(data, rec, lessons, token, every, item_id)["counts"]:
+                return True
+        return False
     for table, rows_ in (("changes", [] if view else data.get("changes", [])), ("proposed", data.get("proposed", []))):
         for row in rows_:
             item_id = row.get("item") or row.get("id")
@@ -2160,8 +2182,14 @@ def _input_problems(data, loaded, registry):
                         about = recs[0].get("about") if isinstance(recs[0].get("about"), dict) else {}
                         if (about.get("item") != item_id or about.get("library") != token) and not _lesson_hit(lessons, about):
                             add(f"the decision cited for {name} is about another item")
-                        if applied and not _person(recs[0].get("by")):
-                            add(f"{name} follows a decision that is not a person's: it counts for nothing")
+                        said = delegation_of(data, recs[0], lessons, token, every, item_id)
+                        if applied and not said["counts"]:
+                            add(f"{name} follows a decision that does not count: " + said["reason"])
+                        elif applied and said["entry"] is not None:                       # revision 6: the list and the entry are named beside the decision
+                            held_ = recs[0].get("under") if isinstance(recs[0].get("under"), dict) else {}
+                            if not any(isinstance(c, dict) and c.get("kind") == "record" and c.get("input") == held_.get("actions_sha256")
+                                       and c.get("id") == said["entry"]["id"] for c in row.get("also") or []):
+                                add(f"{name} follows a decision made under {_short(said['entry']['id'])}: `also` names the list and the entry")
                 elif kind == "proposal":
                     recs = [h.value for h in holders if h.kind == "record" and h.value.get("schema") == "phase-proposal/1"
                             and h.value.get("id") == wanted]
@@ -2181,8 +2209,8 @@ def _input_problems(data, loaded, registry):
                     if not any(wanted in _lesson_ids(h) for h in holders) and not any(
                             h.sha256 == inp.sha256 and wanted == it.get("id") for h in holders for inp, it, _ in lessons):
                         add(f"the lesson cited for {name} is not in its input")
-                    if applied and item_id not in person_accepts and wanted not in lesson_accepts:
-                        add(f"{name} changed on a lesson with no `person:` decision among the inputs: a judgement is only proposed")
+                    if applied and not accepted(item_id, wanted):
+                        add(f"{name} changed on a lesson with no decision that counts among the inputs: a judgement is only proposed")
                 elif kind == "owner-line":
                     texts = [h for h in holders if h.kind == "text"]
                     if applied and row.get("change") != "retired":
@@ -2206,7 +2234,9 @@ def _input_problems(data, loaded, registry):
                         add(f"the cause of {name} names a record its input does not hold ({kind})")
                     elif kind != "ledger-row":
                         own = found[0].value.get("id")
-                        if (wanted or None) != (own if isinstance(own, str) else None):
+                        if (wanted or None) != (own if isinstance(own, str) else None) and not (
+                                kind == "record" and found[0].value.get("schema") == "hub-actions/1"
+                                and wanted in inputs_module.row_ids(found[0].value, registry)):             # revision 6: an entry of a list
                             add(f"the cause of {name} names {_short(wanted)}: a {kind} cause names the record's own id, or none where it has none")
     return problems, notes
 
@@ -2249,6 +2279,46 @@ def asks_of(item):
 def _lesson_hit(lessons, about):
     """E1 (c): whether a decision's `about` names a lesson item addressed to this module (its library and its ID)."""
     return any(about.get("library") == lib and about.get("item") == it.get("id") for _, it, lib in lessons)
+
+
+def _lesson_of(lessons, about):
+    """The lesson item a decision's `about` names, or None."""
+    return next((it for _, it, lib in lessons if about.get("library") == lib and about.get("item") == it.get("id")), None)
+
+
+def _concerned_item(data, rec, lessons, token):
+    """The ID of the item of THIS document the row a decision is about concerns, or None (revision 6, 17.4): for a decision about an item of this
+    module, that item; for a decision about a lesson, the item its `proposed` row is or changes (or that a `changes` row caused by the decision
+    changed). Where there is none, the kind of the item is not known and an entry that asks for one is not matched."""
+    about = rec.get("about") if isinstance(rec.get("about"), dict) else {}
+    have = {i.get("id") for i in data.get("items", [])}
+    if about.get("library") == token:
+        return about.get("item") if about.get("item") in have else None
+    lesson = _lesson_of(lessons, about)
+    if lesson is None:
+        return None
+    for row in data.get("changes", []):
+        if any(c.get("kind") == "decision" and c.get("id") == rec.get("id") for c in [row.get("cause"), *(row.get("also") or [])] if isinstance(c, dict)):
+            return row.get("item")
+    for row in data.get("proposed", []):
+        if any(c.get("kind") == "lesson" and c.get("id") == lesson.get("id") for c in [row.get("cause"), *(row.get("also") or [])] if isinstance(c, dict)):
+            return row.get("item") or row.get("id")
+    for entry in lesson.get("concerns") or []:                       # a lesson that names an item of this module in `concerns` concerns it
+        if isinstance(entry, str) and entry.split(":", 1)[0] == token and entry.split(":", 1)[-1] in have:
+            return entry.split(":", 1)[-1]
+    return None
+
+
+def delegation_of(data, rec, lessons, token, every, item_id=None):
+    """records.delegation for a decision read by a document: the kind of the item the row concerns comes from the document, the change word from the
+    lesson's `Change` row. A fresh import: the spine's records module holds the rule, once."""
+    from . import records
+    item_id = item_id if item_id is not None else _concerned_item(data, rec, lessons, token)
+    item = next((i for i in data.get("items", []) if i.get("id") == item_id), None)
+    about = rec.get("about") if isinstance(rec.get("about"), dict) else {}
+    lesson = _lesson_of(lessons, about)
+    change = next((r.get("text") for r in (lesson or {}).get("shown", []) if isinstance(r, dict) and r.get("label") == "Change"), None)
+    return records.delegation(rec, {"library": token, "kind": item.get("kind") if item else None, "change": change}, every)
 
 
 def _lesson_problems(data, token, registry, lessons, every, add):

@@ -21,9 +21,9 @@ BASE = REPO / "goalslib" / "data" / "phase-examples"
 UP1, UP2 = BASE / "upstream" / "S2T_20261210T090000Z.md", BASE / "upstream" / "S2T_20261217T090000Z.md"
 TD, T1, T2 = "2026-12-11T09:00:00Z", "2026-12-12T09:00:00Z", "2026-12-18T09:00:00Z"
 CASE = "C-EXAMPLE"
-REVISION = 5          # the revision of part 17 the vendored spine follows
+REVISION = 6          # the revision of part 17 the vendored spine follows
 # HUB (read only): a checkout beside this repository, or the one GOALS_HUB names. Its checker and its kit are held against this
-# library only where HUB follows the same revision of part 17: a HUB that has moved on judges a newer contract.
+# library whenever HUB sits beside: a HUB at another revision of part 17 makes them fail (and `test_spine` says so), never skip.
 HUB = Path(os.environ.get("GOALS_HUB") or REPO.parent / "HUB")
 
 
@@ -36,7 +36,7 @@ def hub_revision():
     return int(found.group(1)) if found else None
 
 
-HUB_SAME_REVISION = hub_revision() == REVISION and (HUB / "hublib" / "lint.py").is_file()
+HUB_SAME_REVISION = hub_revision() is not None and (HUB / "hublib" / "lint.py").is_file()       # HUB is beside (the name is kept)
 PERIOD = "the first quarter of 2027"
 
 

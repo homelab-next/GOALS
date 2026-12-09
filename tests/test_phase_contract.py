@@ -55,7 +55,7 @@ class Checks(Case):
                 self.assertEqual(phasedoc.check(doc, registry=REGISTRY)[0], [])
                 self.assertEqual(phasedoc.check(doc, given, registry=REGISTRY)[0], [])
 
-    @unittest.skipUnless(HAVE_HUB, "HUB is not beside this repository, or follows another revision of part 17")
+    @unittest.skipUnless(HAVE_HUB, "HUB is not beside this repository")
     def test_every_document_passes_the_independent_checker_alone_and_with_its_inputs(self):
         sys.path.insert(0, str(HUB))
         self.addCleanup(sys.path.remove, str(HUB))
@@ -65,7 +65,7 @@ class Checks(Case):
                 self.assertEqual(self.judge(doc, reg=reg), ([], []))
                 self.assertEqual(self.judge(doc, given, reg=reg), ([], []))
 
-    @unittest.skipUnless(HAVE_HUB, "HUB is not beside this repository, or follows another revision of part 17")
+    @unittest.skipUnless(HAVE_HUB, "HUB is not beside this repository")
     def test_a_proposal_whose_words_are_done_applied_and_accepted_is_shown_as_given_and_passes(self):
         sys.path.insert(0, str(HUB))
         self.addCleanup(sys.path.remove, str(HUB))
@@ -87,7 +87,7 @@ class Checks(Case):
             self.assertNotIn(word, text)
 
 
-@unittest.skipUnless(HAVE_HUB, "HUB is not beside this repository, or follows another revision of part 17")
+@unittest.skipUnless(HAVE_HUB, "HUB is not beside this repository")
 class Kit(Case):
     def test_the_kit_runs_clean_against_goals_phase(self):
         sys.path.insert(0, str(HUB))
@@ -109,6 +109,12 @@ class Kit(Case):
             if rule in named:
                 self.assertTrue(named[rule].ok, f"{rule}: {named[rule].detail}")
         self.assertIn("beside-does-not-edit-an-item", named)
+        revision6 = ("a-delegates-decision-counts-under-an-entry-at-the-level-in-force", "a-delegates-decision-below-the-level-counts-for-nothing",
+                     "a-restraint-overrides-an-action", "a-list-no-person-issued-counts-for-nothing",
+                     "a-persons-decision-counts-whatever-the-list-says", "rows-about-the-same-item-are-named-beside-each-other")
+        for rule in revision6:                       # all six run against this module: none is `not run`
+            self.assertIn(rule, named)
+            self.assertNotIn("not run", named[rule].detail, rule)
 
     def test_hubs_describe_check_accepts_ours(self):
         sys.path.insert(0, str(HUB))
@@ -127,7 +133,7 @@ class Registry(unittest.TestCase):
         self.assertTrue({"goal", "line", "authority"} <= set(entry["kinds"]))
         self.assertEqual(entry["kinds"]["goal"], "GOAL-LOE-[0-9]{4,}-[OE]-[0-9]{2,}")
 
-    @unittest.skipUnless(HAVE_HUB, "HUB is not beside this repository, or follows another revision of part 17")
+    @unittest.skipUnless(HAVE_HUB, "HUB is not beside this repository")
     def test_describe_phase_equals_hubs_registry_entry_for_the_kinds_it_lists(self):
         text = (HUB / "hublib" / "data" / "registry.toml").read_text(encoding="utf-8")
         from goalslib import describe

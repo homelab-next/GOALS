@@ -90,6 +90,8 @@ PHASE = {
     "command": "phase [INPUT ...] [--case ID] [--made-at TIME] [--out DIR] [--context DIR] [--catalogue FILE]... [--period TEXT] [--json]",
     "forms": ["outcome new DOCUMENT ITEM", "issue new [DOCUMENT [ITEM]]"],
     "reads": {"upstream": "s2t", "also": ["learn", "eval"]},
+    # revision 6: every decision read is asked of records.counts; a person's counts, a delegate's counts under an entry of a list at the level in force
+    "decisions": "delegable",
 }
 
 

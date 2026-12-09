@@ -48,6 +48,8 @@ STATEMENT_TEMPLATE = "By the end of {period}: {statement}"
 NO_PERIOD_TEMPLATE = "By the end of the period (not given): {statement}"
 LISTED = 4                       # the IDs a gap that sums up many items names before it says "and N more"
 RETIRE_WORD = re.compile(r"\bretire\b", re.I)
+ALSO_ABOUT = "Also about this item"
+SAME_ITEM = "these concern the same item and may not all be wanted"
 PERIOD_NAMED = re.compile(r"\bperiod(?::| to| of| is)\s+([^.;\n]{1,60})", re.I)       # a lesson that names a period: `period: 2027 Q1`
 
 
@@ -569,6 +571,8 @@ class Run:
         self.final = {i: dict(item) for i, item in self.old_items.items()}
         self.handed = loaded.hashes()
         self.cause = {}
+        self.applied, self.same = {}, {}           # item ID -> the lessons whose decision changed it here; item ID -> its `Also about this item` rows
+        self.concern, self.why = {}, {}         # (lesson's input, ID) -> the item its row concerns; decision ID -> why the rule said what it said
         self.also = {}                   # item ID -> the further causes of a change that has more than one
         self.proposed = {r["id"]: dict(r) for r in (self.old or {}).get("proposed", [])}
         self.rejected = set()
@@ -673,7 +677,38 @@ class Run:
         self.lessons()
         self.decide()
         self.proposed = {k: r for k, r in self.proposed.items() if self.alive(r)}
+        self.same_item()
         self.place_beside()
+
+    def item_of(self, row):
+        """The item of this document a waiting row concerns: the item it changes; for a row that is a new item, the item its lesson names in `concerns`
+        as `<this token>:<ID>` where this document holds it, else the new item itself."""
+        if row["item"] is not None:
+            return row["item"]
+        cause = row["cause"]
+        lesson = next((i for inp, i in self.held.lessons if inp.sha256 == cause["input"] and i["id"] == cause["id"]), None) if cause["kind"] == "lesson" else None
+        named = [e.partition(":")[2] for e in (lesson or {}).get("concerns") or [] if isinstance(e, str) and e.partition(":")[0] == TOKEN]
+        return next((n for n in named if n in self.final), row["id"])
+
+    # -- rows that concern the same item (revision 6): named beside each other, and ONE gap for a person; nothing is chosen between them
+    def same_item(self):
+        groups = {}
+        for row in self.proposed.values():
+            cause = row.get("cause")
+            if isinstance(cause, dict) and cause.get("kind") in ("lesson", "proposal") and isinstance(cause.get("input"), str):
+                groups.setdefault(self.item_of(row), []).append((row["id"], row["text"], cause["input"], cause["id"]))
+        for item, causes in self.applied.items():
+            for cause in causes:
+                held = next((i for inp, i in self.held.lessons if inp.sha256 == cause["input"] and i["id"] == cause["id"]), None)
+                said = (held or {}).get("text") if isinstance((held or {}).get("text"), str) else cause["id"]
+                groups.setdefault(item, []).append((cause["id"], self.ctx.text(said, cause["name"], 280), cause["input"], cause["id"]))
+        self.same = {}
+        for item, rows in groups.items():
+            if len(rows) >= 2 and item in self.final:
+                self.same[item] = [{"label": ALSO_ABOUT, "text": clip(f"{ident}: {text}", 400), "input": sha, "id": source} for ident, text, sha, source in sorted(rows)]
+        if self.same:
+            self.ctx.gap("GAP-same-item", SAME_ITEM, "a person decides which of the rows about the same item are wanted; deciding one does not decide the other",
+                         "person", sorted({r["text"].partition(":")[0] for rows in self.same.values() for r in rows}))
 
     # -- what was handed in about a measure a goal carries: beside the goal, outside its hash, never a change
     def place_beside(self):
@@ -713,8 +748,9 @@ class Run:
             if not placed:
                 self.ctx.skip(inp, "an EVAL ledger with no row for a measure or a goal here: it edits no goal", False)
         for ident, item in list(self.final.items()):
-            rows = [dict(r) for r in item.get("beside", [])]
+            rows = [dict(r) for r in item.get("beside", []) if r.get("label") != ALSO_ABOUT]
             rows += [r for r in new.get(ident, []) if r not in rows]
+            rows += self.same.get(ident, [])
             rows.sort(key=lambda r: (r["label"], r["text"], r["input"], r.get("id", "")))
             item = {k: v for k, v in item.items() if k != "beside"}
             self.final[ident] = {**item, "beside": rows} if rows else item
@@ -954,13 +990,13 @@ class Run:
             if (dinp.sha256, rec["id"]) in said:
                 continue
             mark = {"kind": "decision", "input": dinp.sha256, "id": rec["id"]}
-            if not records.counts(rec)[0]:
-                self.ctx.skip(dinp, "counts for nothing: a decision counts only when a person made it", False)
-                self.ctx.read.append({**mark, "effect": "counts-for-nothing"})
+            ok, under, _ = self.count(rec, self.concerned(inp, item), item)
+            if not ok:
+                self.not_counted(dinp, mark)
             elif rec["about"]["item_sha256"] != item.get("sha256"):
-                self.ctx.read.append({**mark, "effect": "stale"})
+                self.ctx.read.append({**mark, "effect": "stale", **under})
             else:
-                self.ctx.read.append({**mark, "effect": "nothing-to-change"})
+                self.ctx.read.append({**mark, "effect": "nothing-to-change", **under})
             said.add((dinp.sha256, rec["id"]))
 
     def lesson_rows(self, lid):
@@ -982,34 +1018,32 @@ class Run:
                 if library_of(r["about"]["library"]) == library_of(inp.value.get("library")) and r["about"]["item"] == lid]
         for dinp, rec in sorted(here, key=lambda p: (p[1]["made_at"], p[0].sha256)):
             mark = {"kind": "decision", "input": dinp.sha256, "id": rec["id"]}
-            if (dinp.sha256, rec["id"]) in said and not records.counts(rec)[0]:
-                continue
-            if not records.counts(rec)[0]:
+            ok, under, via = self.count(rec, self.concerned(inp, item), item)
+            if not ok:
                 if (dinp.sha256, rec["id"]) not in said:
-                    self.ctx.skip(dinp, "counts for nothing: a decision counts only when a person made it", False)
-                    self.ctx.read.append({**mark, "effect": "counts-for-nothing"})
+                    self.not_counted(dinp, mark)
                     said.add((dinp.sha256, rec["id"]))
                 continue
             if rec["about"]["item_sha256"] != item.get("sha256"):
                 if (dinp.sha256, rec["id"]) not in said:
-                    self.ctx.read.append({**mark, "effect": "stale"})
+                    self.ctx.read.append({**mark, "effect": "stale", **under})
                     said.add((dinp.sha256, rec["id"]))
                 continue
             rows = self.lesson_rows(lid)
             done = False
             if rec["decision"] == "reject":
                 for row in rows:
-                    done = self.drop_row(row, {**mark, "name": dinp.name}, cause) or done
+                    done = self.drop_row(row, {**mark, "name": dinp.name}, cause, via) or done
                 effect = "rejected"
             else:
                 for row in rows:
-                    if self.apply_row(row, {**mark, "name": dinp.name}, cause, text):
+                    if self.apply_row(row, {**mark, "name": dinp.name}, cause, text, via):
                         done = True
                     else:
                         row["text"] = self.ctx.text(f"{phasedoc.ACCEPTED_NOT_APPLIED}. The lesson: {self.ctx.text(text, inp.name, 280)}", inp.name)
                 effect = "applied" if done else "nothing-to-change"
             if (dinp.sha256, rec["id"]) not in said:
-                self.ctx.read.append({**mark, "effect": "applied" if done else "nothing-to-change"})
+                self.ctx.read.append({**mark, "effect": "applied" if done else "nothing-to-change", **under})
                 said.add((dinp.sha256, rec["id"]))
         if effect == "proposed" and not self.lesson_rows(lid):
             effect = "nothing-to-change"                           # nothing to change: the goal it names is retired or already as it says
@@ -1043,16 +1077,52 @@ class Run:
     def period_named(self, found):
         return self.ctx.text(found.group(1).strip(), "the period a lesson names", 60)
 
-    def decided(self, mark, cause, item):
-        """The cause of a change that a person's decision about a lesson made: the decision, and the lesson as a further cause."""
+    def concerned(self, inp, lesson):
+        """The ID of the item of this document the row a lesson causes concerns (17.4): the item its row is, or changes, else the item its
+        `concerns` names here, else None. Asked again, it answers as the first time, after the row is gone."""
+        key = (inp.sha256, lesson["id"])
+        if key not in self.concern:
+            rows = self.lesson_rows(lesson["id"])
+            found = next((r["item"] or r["id"] for r in rows), None)
+            if found is None:
+                found = next((e.split(":", 1)[1] for e in lesson.get("concerns") or []
+                              if isinstance(e, str) and e.partition(":")[0] == TOKEN and e.partition(":")[2] in self.final), None)
+            self.concern[key] = found
+        return self.concern[key]
+
+    def count(self, rec, item_id, lesson=None):
+        """(whether the decision counts, the `under` of its `read` row, the cause that names the list and the entry): the one rule of the
+        spine, `records.counts`, asked with the kind of the item the row concerns and the lesson's `Change` word; never decided here."""
+        item = self.final.get(item_id) if item_id is not None else None
+        shown = lesson.get("shown") if isinstance(lesson, dict) else None
+        change = next((r.get("text") for r in shown or [] if isinstance(r, dict) and r.get("label") == "Change"), None)
+        ok, why, entry = records.counts(rec, {"library": TOKEN, "kind": item["kind"] if item else None, "change": change}, self.held.loaded)
+        self.why[rec["id"]] = why
+        if not ok or entry is None:
+            return ok, {}, None
+        under = rec["under"]
+        return ok, {"under": {"entry": entry["id"], "level": under["level"]}}, {"kind": "record", "input": under["actions_sha256"], "id": entry["id"]}
+
+    def not_counted(self, inp, mark):
+        """A decision that counts for nothing: listed under `unused` with the rule's reason, and read so."""
+        why = self.why[mark["id"]]
+        if not any(True for _ in self.held.loaded.records(records.ACTIONS)):
+            why = "a decision counts only when a person made it"             # no list was handed in: the words of every earlier document
+        self.ctx.skip(inp, "counts for nothing: " + why, False)
+        self.ctx.read.append({**mark, "effect": "counts-for-nothing"})
+
+    def decided(self, mark, cause, item, via=None):
+        """The cause of a change that a decision about a lesson made: the decision, and the lesson as a further cause; a decision that counts
+        under an entry of a list of authorized actions (`via`) names the list and the entry beside it."""
+        self.applied.setdefault(item, []).append(cause)
         if item in self.cause:
             further = self.also.setdefault(item, [])
-            further += [c for c in (mark, cause) if c != self.cause[item] and c not in further]
+            further += [c for c in (mark, cause, via) if c is not None and c != self.cause[item] and c not in further]
         else:
             self.cause[item] = mark
-            self.also[item] = [cause]
+            self.also[item] = [c for c in (cause, via) if c is not None]
 
-    def apply_row(self, row, mark, cause, text):
+    def apply_row(self, row, mark, cause, text, via=None):
         """What GOALS knows how to apply of an accepted lesson: retire a goal; move a goal's period where the lesson names one and the period is
         not the line's own or the argument's. True where something changed."""
         item = self.final.get(row["item"]) if row["item"] is not None else None
@@ -1061,7 +1131,7 @@ class Run:
         if row["change"] == "retired":
             self.final[row["item"]] = {**item, "state": "retired"}
             self.proposed = {k: r for k, r in self.proposed.items() if r.get("item") != row["item"] and k != row["item"]}
-            self.decided(mark, cause, row["item"])
+            self.decided(mark, cause, row["item"], via)
             return True
         moved = PERIOD_NAMED.search(text)
         make = self.movable.get(row["item"])
@@ -1070,17 +1140,17 @@ class Run:
             if new["sha256"] != item["sha256"]:
                 self.final[row["item"]] = new
                 self.proposed.pop(row["id"], None)
-                self.decided(mark, cause, row["item"])
+                self.decided(mark, cause, row["item"], via)
                 return True
         return False
 
-    def drop_row(self, row, mark, cause):
+    def drop_row(self, row, mark, cause, via=None):
         """A person's reject of a lesson: the row goes; an item it proposed is retired where an earlier document held it, else never made."""
         self.proposed.pop(row["id"], None)
         if row["item"] is None:
             if row["id"] in self.old_items:
                 self.final[row["id"]] = {**self.final[row["id"]], "state": "retired"}
-                self.decided(mark, cause, row["id"])
+                self.decided(mark, cause, row["id"], via)
             else:
                 self.final.pop(row["id"], None)
         return True
@@ -1089,16 +1159,16 @@ class Run:
         held = self.held
         for inp, rec in held.decisions:
             mark = {"kind": "decision", "input": inp.sha256, "id": rec["id"]}
-            if not records.counts(rec)[0]:
-                self.ctx.skip(inp, "counts for nothing: a decision counts only when a person made it", False)
-                self.ctx.read.append({**mark, "effect": "counts-for-nothing"})
-                continue
             about = rec["about"]
             now = self.final.get(about["item"])
+            ok, under, via = self.count(rec, about["item"] if now is not None else None)
+            if not ok:
+                self.not_counted(inp, mark)
+                continue
             row = self.proposed.get(about.get("proposal"))
             fits = now is not None and (about["item_sha256"] == now["sha256"] or (row is not None and row["item"] is None and row["id"] == about["item"]))
             if not fits or (now["state"] == "retired" and rec["decision"] == "accept"):
-                self.ctx.read.append({**mark, "effect": "stale"})
+                self.ctx.read.append({**mark, "effect": "stale", **under})
                 continue
             before = now["state"]
             if rec["decision"] == "accept":
@@ -1119,8 +1189,10 @@ class Run:
                 self.proposed = {k: r for k, r in self.proposed.items() if r.get("item") != about["item"] and k != about["item"]}
             if after != before:
                 self.cause[about["item"]] = {**mark, "name": inp.name}
+                if via is not None:
+                    self.also[about["item"]] = [*self.also.get(about["item"], []), via]
             self.ctx.read.append({**mark, "effect": "applied" if after != before or (row is not None and rec["decision"] == "reject")
-                                  else "nothing-to-change"})
+                                  else "nothing-to-change", **under})
 
 
 def next_number(old_items, held, extra):

@@ -368,7 +368,10 @@ language = "python"
 status = "built"
 title = "Human-agent Unified Broker: the shared contract, the registry and the phase-document code"
 aliases = ["hublib"]
-schemas = ["phase-decision/1", "phase-document/1", "phase-issue/1", "phase-outcome/1", "phase-proposal/1"]
+schemas = ["hub-actions/1", "hub-case/1", "hub-index/1", "hub-level/1", "hub-run/1", "phase-decision/1", "phase-document/1", "phase-issue/1", "phase-notice/1", "phase-outcome/1", "phase-proposal/1"]
+citable = [
+  {schema = "hub-actions/1", list = "action", id = "id", note = "An entry of a list of authorized actions is cited by its `id`: the `also` of a row a delegate's decision applied names the list and the entry (revision 6)."},
+]
 [module.kinds]
 [module.acts]
 
