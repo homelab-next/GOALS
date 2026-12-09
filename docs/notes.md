@@ -481,6 +481,21 @@ The vendored spine (seven files), its registry file and `docs/contract-17.md` ar
 - **The loop.** HUB's walk (read only) into a folder of ours: GOALS documents 1, 2 and 3 pass `hublib.lint` with the inputs the loop test hands them,
   `--registry` HUB's file, 0 problems and 0 notes. A length or a screen count is only reported.
 
+## Phase: following revision 6 (version 0.2.0)
+
+The vendored spine (seven files), its registry file and `docs/contract-17.md` are HUB's at revision 6, patch 0, byte for byte; `docs/revision-6.md` is copied too.
+`describe --json` says `part17_revision: 6`, `part17_patch: 0`, `phase.decisions: "delegable"`.
+
+- **Counts.** `goalslib/phase.py` asks `records.counts(decision, about_item, inputs)` for every decision it reads (about a goal, a line, an authority, or a lesson) and
+  decides nothing itself. A decision that counts under an entry is applied as a person's; its `changes` row has the lesson and `{record, list hash, entry}` in `also`, its
+  `read` row `under`. One that does not is `counts-for-nothing` with the rule's reason in `unused`; with no list among the inputs the older words are kept, so a document
+  made with no list is byte-identical to what 0.1.0 wrote (only `version`, and the hashes that follow from it, differ in the shipped examples).
+- **Same item.** The item a row concerns is the item it changes; for a new line a lesson proposes, the item the lesson names as `goals:<ID>` in `concerns`. Rows about one item
+  are named `Also about this item` beside it and are ONE gap (`GAP-same-item`); an earlier document's such rows are recomputed, never carried.
+- **Beside HUB.** The tests beside HUB were weaker than the siblings': the spine-equality and kit tests skipped silently when HUB reported another revision. They now skip only when HUB is
+  not beside, and one test fails if HUB's revision differs from the one vendored. The kit runs all six revision 6 rules against GOALS; none is `not run`.
+- **`goals-authority/1` and `hub-actions/1`** are not merged: the first says who holds a role, the second what a role may decide at a level.
+
 ## What is pinned to the hub
 
 The spine code is held byte-equal to HUB's; `registry.toml` is a consistent part of HUB's (every entry it holds equals HUB's, HUB may hold more); `contract-17.md` equals HUB's while both report the same `part17_revision` and `part17_patch`.

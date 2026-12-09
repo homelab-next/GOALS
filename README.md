@@ -89,7 +89,7 @@ measure of effectiveness with its target, the period, what it rests on and who d
 fields `concerns` (the sorted union of what the effect concerns and what each `current` task under it concerns, so PLANS can match it to library items; the goal rests on those tasks, and the role of each is in the Strat2Task document, which PLANS is handed as well), `under` and `group`
 (its line). It reads Strat2Task's keys `under`, `concerns` and `state` (an item `proposed` is not relied on and an assumption says
 so; one `retired` gives a proposed retirement for a person to decide), never its `detail`. `--period` is an argument: it is in the
-document's `arguments` and is the cause of a change only it made. Part 17 revision 5, patch 2 (`describe` says so, and `phase.kinds` says that no outcome is written against a goal, a line or an authority). Its ID is `GOAL-` and the IDs of its line and of its effect, so it is the
+document's `arguments` and is the cause of a change only it made. Part 17 revision 6, patch 0 (`describe` says so, and `phase.kinds` says that no outcome is written against a goal, a line or an authority). Its ID is `GOAL-` and the IDs of its line and of its effect, so it is the
 same goal while both are. Nothing is invented: what the chain does not hold is a gap, never a goal; no target is ever made up.
 `docs/phase-document.md` is the hand-off for PLANS (every item kind, ID shape and key, with an excerpt of the data),
 `docs/phase-spec.md` is the specification, `docs/notes.md` ("Phase: points settled while building") says what the contract left
