@@ -99,11 +99,13 @@ def owner_text(folder):
     return out
 
 
-def learn_document(folder, goal, made_at="2026-12-16T09:00:00Z", before_revision_4=False):
+def learn_document(folder, goal, made_at="2026-12-16T09:00:00Z", before_revision_4=False, asks="change"):
     """A LEARN-shaped phase document with one lesson addressed to goals (it names a goal), one to another module. The module an item is
     addressed to is its key `for` (revision 4); `before_revision_4` makes the document as it was before, with a shown label `For`."""
     def addressed(token):
-        return {"shown": [{"label": "For", "text": token}]} if before_revision_4 else {"for_": token}
+        if before_revision_4:
+            return {"shown": [{"label": "For", "text": token}]}
+        return {"for_": token, "asks": asks} if asks else {"for_": token}
     items = [phasedoc.new_item("PRP-0001", "proposal", f"Reword {goal} so that it says which workstation groups it covers.", carried=True,
                                **addressed("goals")),
              phasedoc.new_item("PRP-0002", "proposal", "Add the second approver to the weekly check.", carried=True, **addressed("plans"))]

@@ -935,7 +935,33 @@ class Run:
         before = {(r["input"], r["id"]): r["effect"] for r in (self.old or {}).get("read", []) if r.get("kind") == "lesson"}
         said = set()
         for inp, item in held.lessons:
-            self.one_lesson(inp, item, before, said)
+            if phasedoc.asks_of(item) == "attention":
+                self.attention(inp, item, said)
+            else:
+                self.one_lesson(inp, item, before, said)
+        if any("asks" not in item for _, item in held.lessons if phasedoc.asks_of(item) == "attention"):
+            self.ctx.assume("ASM-asks", "An item addressed to this module that does not say what it asks is read as asking for attention.", phasedoc.NO_ASKS)
+
+    def attention(self, inp, item, said):
+        """An item for goals that asks only for attention (5.2 H1): read once, with the effect `noted`, the sending library and its text; no
+        proposed row and no change. A decision about it changes nothing."""
+        lid = item["id"]
+        self.ctx.read.append({"kind": "lesson", "input": inp.sha256, "id": lid, "effect": "noted",
+                              "from": library_of(inp.value.get("library")), "text": item.get("text")})
+        for dinp, rec in sorted(((i, r) for i, r in self.held.lesson_decisions
+                                 if library_of(r["about"]["library"]) == library_of(inp.value.get("library")) and r["about"]["item"] == lid),
+                                key=lambda p: (p[1]["made_at"], p[0].sha256)):
+            if (dinp.sha256, rec["id"]) in said:
+                continue
+            mark = {"kind": "decision", "input": dinp.sha256, "id": rec["id"]}
+            if not records.counts(rec)[0]:
+                self.ctx.skip(dinp, "counts for nothing: a decision counts only when a person made it", False)
+                self.ctx.read.append({**mark, "effect": "counts-for-nothing"})
+            elif rec["about"]["item_sha256"] != item.get("sha256"):
+                self.ctx.read.append({**mark, "effect": "stale"})
+            else:
+                self.ctx.read.append({**mark, "effect": "nothing-to-change"})
+            said.add((dinp.sha256, rec["id"]))
 
     def lesson_rows(self, lid):
         """The proposed rows that a lesson caused: those of the earlier document and those made now."""

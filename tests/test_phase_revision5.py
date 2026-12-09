@@ -15,9 +15,10 @@ GOAL1, GOAL2 = "GOAL-LOE-0001-E-01", "GOAL-LOE-0002-E-02"
 CAUSE_LESSON = "lesson"
 
 
-def lesson_document(folder, items, library="learn", made_at="2026-12-16T09:00:00Z", name=None):
-    """A LEARN-shaped phase document whose items are (id, kind, text, for, state): the lessons as LEARN writes them."""
-    rows = [phasedoc.new_item(i, kind, text, state=state, carried=True, for_=to) for i, kind, text, to, state in items]
+def lesson_document(folder, items, library="learn", made_at="2026-12-16T09:00:00Z", name=None, asks="change"):
+    """A LEARN-shaped phase document whose items are (id, kind, text, for, state): the lessons as LEARN writes them (each asks for a change
+    unless `asks` says otherwise)."""
+    rows = [phasedoc.new_item(i, kind, text, state=state, carried=True, for_=to, asks=asks) for i, kind, text, to, state in items]
     data = {"library": library, "version": "0.1.0", "case": fx.CASE, "made_at": made_at, "headline": "Some lessons.", "built_from": [],
             "revised_from": None, "items": rows, "assumptions": [], "gaps": [], "changes": [], "proposed": [], "asked": [], "answers": [],
             "read": [], "unused": [], "suggested_timing": []}

@@ -681,19 +681,33 @@ class Lessons(Case):
         self.assertEqual([p["cause"]["id"] for p in data["proposed"]], ["PRP-0001"])
         before = fx.learn_document(self.dir, "GOAL-LOE-0001-E-01", before_revision_4=True)
         self.assertFalse(any("for" in i for i in upstream(before)["items"]))
-        data, _, _ = make([self.old, before], made_at=fx.T2)
-        self.assertEqual([p["cause"]["id"] for p in data["proposed"]], ["PRP-0001"])
+        data, _, _ = make([self.old, before], made_at=fx.T2)     # an item with no `asks` is read as asking for attention (5.2 H1): noted, nothing proposed
+        self.assertEqual((data["proposed"], [r["effect"] for r in data["read"] if r["kind"] == "lesson"]), ([], ["noted"]))
 
     def test_a_label_that_says_goals_is_not_read_where_the_key_for_says_another_module(self):
         items = [phasedoc.new_item("PRP-0001", "proposal", "Reword GOAL-LOE-0001-E-01 so that it is clear.", carried=True, for_="plans",
                                    shown=[{"label": "For", "text": "goals"}]),
-                 phasedoc.new_item("PRP-0002", "proposal", "Another note on GOAL-LOE-0001-E-01.", carried=True, for_="goals")]
+                 phasedoc.new_item("PRP-0002", "proposal", "Another note on GOAL-LOE-0001-E-01.", carried=True, for_="goals",
+                                   asks="change")]
         doc = {"library": "learn", "version": "0.1.0", "case": fx.CASE, "made_at": "2026-12-16T09:00:00Z", "headline": "Two.", "built_from": [],
                "revised_from": None, "items": items, "assumptions": [], "gaps": [], "changes": [], "proposed": [], "asked": [], "answers": [],
                "read": [], "unused": [], "suggested_timing": []}
         learn = fx.write(self.dir, "LEARN_20261216T090000Z.md", phasedoc.render(phasedoc.prepare(doc)[0]))
         data, _, _ = make([self.old, learn], made_at=fx.T2)
         self.assertEqual([p["cause"]["id"] for p in data["proposed"]], ["PRP-0002"])
+
+    def test_an_item_that_asks_for_attention_or_does_not_say_is_noted_once_and_proposes_and_changes_nothing(self):
+        for asks, assumed in (("attention", False), (None, True)):
+            with self.subTest(asks=asks):
+                learn = fx.learn_document(self.dir, "GOAL-LOE-0001-E-01", asks=asks)
+                data, text, code = make([self.old, learn], made_at=fx.T2)
+                said = upstream(learn)
+                self.assertEqual((code, data["proposed"], data["changes"]), (0, [], []))
+                self.assertEqual([r for r in data["read"] if r["kind"] == "lesson"],
+                                 [{"kind": "lesson", "input": said["sha256"], "id": i["id"], "effect": "noted", "from": "learn", "text": i["text"]}
+                                  for i in said["items"] if i["for"] == "goals"])
+                self.assertEqual([a["stands_for"] for a in data["assumptions"] if a["stands_for"] == phasedoc.NO_ASKS], [phasedoc.NO_ASKS] if assumed else [])
+                self.assertIn("### For your attention", text)
 
     def test_a_lesson_that_names_no_goal_is_a_new_proposed_line_for_a_person_to_take_or_leave(self):
         learn = fx.learn_document(self.dir, "the first goal")
@@ -886,7 +900,7 @@ class Readable(Case):
 class Describe(unittest.TestCase):
     def test_it_says_which_revision_it_vendors_and_everything_17_7_asks(self):
         said = describe.build()
-        self.assertEqual((said["part17_revision"], said["part17_patch"]), (5, 1))
+        self.assertEqual((said["part17_revision"], said["part17_patch"]), (5, 2))
         phase_block = said["phase"]
         for key in ("inputs", "item_kinds", "id_shape", "same_thing", "catalogues", "siblings", "reference_content", "case_work", "complete_input"):
             self.assertIn(key, phase_block)
