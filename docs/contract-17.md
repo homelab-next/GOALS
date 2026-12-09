@@ -1,6 +1,6 @@
 # The family contract, part 17: phase documents
 
-Date: 2026-12-08. **Part 17, revision 6, patch 1.** Status: built in HUB slice 1; amended the same day by the designer's rulings (`docs/decisions.md`,
+Date: 2026-12-08. **Part 17, revision 6, patch 2.** Status: built in HUB slice 1; amended the same day by the designer's rulings (`docs/decisions.md`,
 "Rulings on part 17, 2026-12-08"), again after the first two adoptions by the amendments of "Amendments to part 17 after the first two
 adoptions, 2026-12-08" (A1 to A12, which make revision 2), and again after three adoptions by the changes of "Revision 3 of part 17,
 2026-12-08" (C1 to C16, which make revision 3), and again after five adoptions by the changes of "Revision 4 of part 17, 2026-12-08" (D1 to
@@ -454,7 +454,7 @@ that counts a decision the rule refuses, that reads one the rule accepts as coun
 
 **Rows that concern the same item (revision 6).** When two or more of a module's own rows that came from lessons or proposals (waiting, or applied in
 this document) concern the same item of its document, each carries a `beside` row `Also about this item` naming the others (ID and text), and the
-document holds ONE gap for a person, `these concern <ID> and may not all be wanted` (`<ID>` the item they concern, as P1 finds it; for an item that is not
+document holds ONE gap for a person for each item the rows concern, `these concern <ID> and may not all be wanted` (`<ID>` the item they concern, as P1 finds it; for an item that is not
 in the document, the `<token>:<ID>` the lessons name), whose `closes` is `decide which of them is wanted; deciding one does not decide the other`, with
 `items`. The module does not choose between them; deciding one does not decide the other.
 
@@ -941,6 +941,8 @@ tree: 17.4, 17.12.42. E5 rows that say the same thing are one row (`unused` `cou
 "done" means for planning: 17.9. E7 a carried item is not "not carried": 17.5. E8 catalogues are inputs everywhere, and `phase --help`: 17.2, kit
 rules `a-catalogue-is-an-input` and `phase-help-works`. E9 the forms fill themselves in, `hub missing`: 17.9. E10 the rest of the story's report: 17.12.43,
 17.12.44.
+
+Revision 6.2 (`docs/decisions.md`, "Revision 6 patch 2"; `part17_patch: 2`; `docs/revision-6.md` section 11): Q1, Q2, above in 17.4. 17.8 (both checkers keep the document's `made_at` whole when they set strings aside), the same-item gap's words, the kit.
 
 Revision 6.1 (`docs/decisions.md`, "Revision 6 patch 1"; `part17_patch: 1`; `docs/revision-6.md` section 10): P1 to P9, above in 17.4. 17.3 Rows (`beside`), 17.4, 17.8 (the kit).
 

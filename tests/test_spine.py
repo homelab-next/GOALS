@@ -103,7 +103,7 @@ class SpineStandsAlone(unittest.TestCase):
         from goalslib.spine import phasedoc
         self.assertEqual(phasedoc.REVISION, REVISION)
         self.assertEqual(phasedoc.PATCH, 2)       # revision 6.2: the rulings Q1, Q2
-        self.assertIn(f"**Part 17, revision {REVISION}, patch 1.**", (REPO / "docs" / "contract-17.md").read_text(encoding="utf-8"))
+        self.assertIn(f"**Part 17, revision {REVISION}, patch 2.**", (REPO / "docs" / "contract-17.md").read_text(encoding="utf-8"))
 
     def test_it_imports_the_standard_library_and_itself_only(self):
         import re
