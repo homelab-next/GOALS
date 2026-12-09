@@ -214,8 +214,10 @@ class Gaps(Case):
     def test_plug_and_play_only_the_chain_every_objective_is_a_gap_under_no_goal_and_exit_0(self):
         data, text, code = make([self.up])
         self.assertEqual(code, 0)
-        self.assertEqual([g["text"] for g in data["gaps"] if g["id"].startswith("GAP-under")],
-                         ["objective O-01 of the chain is under no goal.", "objective O-02 of the chain is under no goal."])
+        (gap,) = [g for g in data["gaps"] if g["id"].startswith("GAP-under")]
+        self.assertEqual((gap["id"], gap["text"], gap["items"]), ("GAP-under-no-goal", "Objectives of the chain are under no goal.", ["O-01", "O-02"]))
+        self.assertIn("Objectives of the chain are under no goal. To close it: name each, or one of its effects, in the takes_in of a line: O-01, O-02", text)
+        self.assertEqual(next(r for r in data["for_a_person"] if r["id"] == "GAP-under-no-goal")["items"], ["O-01", "O-02"])
         self.assertIn("GAP-no-lines", {g["id"] for g in data["gaps"]})
         self.assertEqual(goals(data), [])
 
@@ -305,7 +307,8 @@ class OwnersText(Case):
     def test_the_degraded_case_has_gaps_and_a_waiting_proposal_and_no_goal(self):
         data, _, _ = make([self.up, *self.text])
         ids = {g["id"] for g in data["gaps"]}
-        self.assertTrue({"GAP-line-LOE-0001", "GAP-under-no-goal-O-01", "GAP-under-no-goal-O-02"} <= ids)
+        self.assertTrue({"GAP-line-LOE-0001", "GAP-under-no-goal"} <= ids)
+        self.assertEqual(next(g["items"] for g in data["gaps"] if g["id"] == "GAP-under-no-goal"), ["O-01", "O-02"])
         self.assertEqual(goals(data), [])
         self.assertIn("ASM-period", {a["id"] for a in data["assumptions"]})
 
@@ -661,14 +664,14 @@ class Lessons(Case):
         self.assertEqual(by_id(data)["GOAL-LOE-0001-E-01"]["sha256"], by_id(self.first)["GOAL-LOE-0001-E-01"]["sha256"])
         (row,) = data["proposed"]
         self.assertEqual((row["item"], row["change"], row["cause"]["kind"], row["cause"]["id"]),
-                         ("GOAL-LOE-0001-E-01", "changed", "upstream-item", "PRP-0001"))
+                         ("GOAL-LOE-0001-E-01", "changed", "lesson", "PRP-0001"))
         self.assertIn(row["id"], {r["id"] for r in data["for_a_person"]})
 
-    def test_a_lesson_that_changes_nothing_is_one_line_and_one_for_another_module_is_left_alone(self):
+    def test_a_lesson_is_one_read_row_with_the_effect_proposed_and_one_for_another_module_is_left_alone(self):
         learn = fx.learn_document(self.dir, "GOAL-LOE-0001-E-01")
         data, text, _ = make([self.old, learn], made_at=fx.T2)
         self.assertEqual([r for r in data["read"] if r["kind"] == "lesson"],
-                         [{"kind": "lesson", "input": upstream(learn)["sha256"], "id": "PRP-0001", "effect": "nothing-to-change"}])
+                         [{"kind": "lesson", "input": upstream(learn)["sha256"], "id": "PRP-0001", "effect": "proposed"}])
 
     def test_a_lesson_is_addressed_by_the_key_for_and_a_shown_label_is_read_only_in_a_document_that_has_no_such_key(self):
         learn = fx.learn_document(self.dir, "GOAL-LOE-0001-E-01")
@@ -692,11 +695,16 @@ class Lessons(Case):
         data, _, _ = make([self.old, learn], made_at=fx.T2)
         self.assertEqual([p["cause"]["id"] for p in data["proposed"]], ["PRP-0002"])
 
-    def test_a_lesson_that_names_no_goal_is_a_gap_for_a_person(self):
+    def test_a_lesson_that_names_no_goal_is_a_new_proposed_line_for_a_person_to_take_or_leave(self):
         learn = fx.learn_document(self.dir, "the first goal")
         data, _, _ = make([self.old, learn], made_at=fx.T2)
-        self.assertEqual(data["proposed"], [])
-        self.assertEqual(next(g["for"] for g in data["gaps"] if g["id"] == "GAP-lesson-PRP-0001"), "person")
+        (row,) = data["proposed"]
+        self.assertEqual((row["item"], row["change"], row["cause"]["kind"], row["cause"]["id"]), (None, "added", "lesson", "PRP-0001"))
+        item = by_id(data)[row["id"]]
+        self.assertEqual((item["kind"], item["state"]), ("line", "proposed"))
+        self.assertIn(("proposal", row["id"]), {(r["kind"], r["id"]) for r in data["for_a_person"]})
+        self.assertFalse([g for g in data["gaps"] if g["id"].startswith("GAP-lesson")])
+        self.assertEqual(data["changes"], [])
 
     def test_rejecting_the_proposed_row_removes_it_and_it_is_not_proposed_again_while_the_decision_is_handed_in(self):
         learn = fx.learn_document(self.dir, "GOAL-LOE-0001-E-01")

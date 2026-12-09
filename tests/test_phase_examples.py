@@ -50,7 +50,8 @@ class Shipped(unittest.TestCase):
         one, degraded = data_of(fx.BASE / "documents" / "GOALS_20261212T090000Z.md"), data_of(fx.BASE / "documents" / "GOALS_20261211T090000Z.md")
         self.assertEqual((one["gaps"], one["proposed"], len(one["items"])), ([], [], 6))
         self.assertEqual([i["id"] for i in one["items"] if i["kind"] == "goal"], ["GOAL-LOE-0001-E-01", "GOAL-LOE-0002-E-02"])
-        self.assertEqual(len(degraded["gaps"]), 3)
+        self.assertEqual(len(degraded["gaps"]), 3 - 1)                  # the two objectives under no goal are ONE gap with items (revision 5, E5)
+        self.assertEqual([g["items"] for g in degraded["gaps"] if g["id"] == "GAP-under-no-goal"], [["O-01", "O-02"]])
         self.assertEqual([p["id"] for p in degraded["proposed"]], ["LOE-0002"])
         self.assertFalse(any(i["kind"] == "goal" for i in degraded["items"]))
 

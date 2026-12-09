@@ -47,6 +47,8 @@ NO_PERIOD = "not given"
 STATEMENT_TEMPLATE = "By the end of {period}: {statement}"
 NO_PERIOD_TEMPLATE = "By the end of the period (not given): {statement}"
 LISTED = 4                       # the IDs a gap that sums up many items names before it says "and N more"
+RETIRE_WORD = re.compile(r"\bretire\b", re.I)
+PERIOD_NAMED = re.compile(r"\bperiod(?::| to| of| is)\s+([^.;\n]{1,60})", re.I)       # a lesson that names a period: `period: 2027 Q1`
 
 
 def goal_id(line, effect):
@@ -81,10 +83,14 @@ class Ctx:
         self.unused, self.gaps, self.assumed, self.read, self.cuts = [], {}, {}, [], set()
 
     def skip(self, inp, why, fault):
-        self.unused.append({"name": inp.name, "why": why, "fault": fault})
+        self.unused.append({"name": inp.rel, "why": why, "fault": fault})
 
-    def gap(self, ident, text, closes, whom):
-        self.gaps.setdefault(ident, {"id": ident, "text": clip(text, 250), "closes": clip(closes, 130), "for": whom})
+    def gap(self, ident, text, closes, whom, items=None):
+        """A gap; `items` (revision 5, E5): the IDs it is about, where several things have the same wording: one gap, not one for each."""
+        row = {"id": ident, "text": clip(text, 250), "closes": clip(closes, 130), "for": whom}
+        if items:
+            row["items"] = list(items)
+        self.gaps.setdefault(ident, row)
 
     def assume(self, ident, text, stands_for):
         self.assumed.setdefault(ident, {"id": ident, "text": clip(text, 300), "stands_for": clip(stands_for, 100)})
@@ -259,6 +265,7 @@ class Held:
         self.lines, self.authorities = {}, {}
         self.line_proposals = []
         self.decisions, self.lessons, self.issues = [], [], []
+        self.lesson_decisions, self.learn_none = [], []      # a person's or a model's decision about a lesson; a LEARN document with nothing for goals
         self.outcomes, self.ledgers = [], []
         self.snaps = {}
         self._folders()
@@ -267,8 +274,8 @@ class Held:
         self._lines()
         self._authorities()
         self._text_proposals()
-        self._records()
         self._learn()
+        self._records()
         self._other()
         self._snapshots()
 
@@ -393,12 +400,16 @@ class Held:
             if found:
                 self.ctx.skip(inp, "the decision is not whole: " + found[0], True)
             elif library_of(rec["about"]["library"]) != TOKEN:
-                self.ctx.skip(inp, "a decision about another module", False)
+                if self.lessons_named(rec["about"]):
+                    self.lesson_decisions.append((inp, rec))        # a decision about a lesson addressed to goals (revision 5, E1 (c))
+                else:
+                    self.ctx.skip(inp, "a decision about another module", False)
             elif rec["id"] in self.twice:
                 continue
             else:
                 self.decisions.append((inp, rec))
         self.decisions.sort(key=lambda p: (p[1]["made_at"], p[0].sha256))
+        self.lesson_decisions.sort(key=lambda p: (p[1]["made_at"], p[0].sha256))
         for inp, rec in self.loaded.records(records.OUTCOME):
             found = records.problems(rec)
             if found:
@@ -415,16 +426,21 @@ class Held:
             else:
                 self.issues.append((inp, inputs.lesson_id(inp.sha256)))
 
-    # -- LEARN's document: what is addressed to goals
+    # -- a lesson: an item of a handed-in document of another module that is `for` goals, whatever its state there (revision 5, E1)
     def _learn(self):
-        found = [i for i in self.loaded._all() if i.kind == "document" and library_of(i.value.get("library")) == LEARN]
+        found = [i for i in self.loaded._all() if i.kind == "document" and not i.is_view() and library_of(i.value.get("library")) not in (None, TOKEN)]
         for inp in sorted(found, key=lambda i: (i.value.get("made_at") or "", i.sha256)):
             items = [i for i in inp.value.get("items", []) if isinstance(i, dict) and isinstance(i.get("id"), str)]
             predates = not any("for" in i for i in items)         # a document before revision 4: the module is a shown label `For`
-            for item in items:
-                to = shown_of(item).get("For") if predates else item.get("for")
-                if library_of(to) == TOKEN and item.get("state") != "retired":
-                    self.lessons.append((inp, item))
+            mine = [i for i in items if library_of(shown_of(i).get("For") if predates else i.get("for")) == TOKEN]
+            self.lessons += [(inp, i) for i in mine]
+            if not mine and library_of(inp.value.get("library")) == LEARN:
+                self.learn_none.append(inp)
+
+    def lessons_named(self, about):
+        """The lessons a decision's `about` names: (the document's library, the item's ID) of a lesson addressed to goals."""
+        return [(inp, item) for inp, item in self.lessons
+                if library_of(inp.value.get("library")) == library_of(about["library"]) and item["id"] == about["item"]]
 
     # -- an EVAL ledger and other records: read, and they edit nothing
     def _other(self):
@@ -564,6 +580,7 @@ class Run:
         self.made = set()                # the goals wanted now
         self.line_gaps = {}              # line ID -> what its takes_in names that the chain cannot give a goal for
         self.rested = set()              # the IDs of the owner's lines that something rests on
+        self.movable = {}                # goal ID -> how to make it again for another period: its period is its own (no line record or argument gives it)
         self.retire_now = set()          # goals a person is asked to retire (a chain item they rest on is retired upstream)
 
     # -- causes
@@ -761,6 +778,8 @@ class Run:
             def make(period=period, decides=decides, gid=gid, e=e, rows=rows, gone=gone):
                 return goal_item(gid, line.id, e, period, decides, merged(rows, self.final.get(gid), self.handed, gone))
             self.made.add(gid)
+            if not line.period and not self.arg_period:
+                self.movable[gid] = make
             self.settle(gid, make, self.rec_cause(line.input, line.id), self.up_cause(self.upstream_id(was, e)),
                         [("period", pcause, old_choice(was, "Period")), ("decides", dcause, shown_of(was).get("Decides") if was else None)])
         if trouble:
@@ -860,6 +879,7 @@ class Run:
 
                 def make(gid=gid, was=was, effect=effect, rows=rows, period=period, decides=decides, lid=lid, gone=gone):
                     return goal_item(gid, lid, effect, period, decides, merged(rows, was, self.handed, gone))
+                self.movable[gid] = make
                 self.settle(gid, make, None, self.up_cause(self.upstream_id(was, effect)), [])
 
     def ask_retire(self, gid, eid):
@@ -905,29 +925,139 @@ class Run:
                 if newer is not None:
                     self.retire(aid, self.rec_cause(newer.input, newer.id))
 
+    # -- a lesson addressed to goals (revision 5, E1): read whatever its state, its own proposed row, nothing applied by itself
     def lessons(self):
-        goals = {i["id"]: i for i in self.final.values() if i["kind"] == GOAL and i["state"] != "retired"}
-        for inp, lesson in self.held.issues:
+        held = self.held
+        for inp, lesson in held.issues:
             self.ctx.read.append({"kind": "lesson", "input": inp.sha256, "id": lesson, "effect": "nothing-to-change"})
-        for inp, item in self.held.lessons:
-            self.ctx.read.append({"kind": "lesson", "input": inp.sha256, "id": item["id"], "effect": "nothing-to-change"})
-            if item.get("kind") != "proposal":
+        for inp in held.learn_none:
+            self.ctx.read.append({"kind": "lesson", "input": inp.sha256, "id": inp.name, "effect": "none-for-this-module"})
+        before = {(r["input"], r["id"]): r["effect"] for r in (self.old or {}).get("read", []) if r.get("kind") == "lesson"}
+        said = set()
+        for inp, item in held.lessons:
+            self.one_lesson(inp, item, before, said)
+
+    def lesson_rows(self, lid):
+        """The proposed rows that a lesson caused: those of the earlier document and those made now."""
+        return [r for r in self.proposed.values() if isinstance(r.get("cause"), dict) and r["cause"].get("kind") == "lesson" and r["cause"].get("id") == lid]
+
+    def one_lesson(self, inp, item, before, said):
+        lid = item["id"]
+        cause = {"kind": "lesson", "input": inp.sha256, "id": lid, "name": inp.name}
+        text = item.get("text") if isinstance(item.get("text"), str) and item["text"].strip() else f"Look at {lid}."
+        effect = "proposed"
+        if item.get("state") == "retired":
+            effect = "nothing-to-change"                           # withdrawn: nothing is proposed from it; a row already waiting stays
+        elif before.get((inp.sha256, lid)) == "rejected":
+            effect = "rejected"                                    # a person rejected it, and its hash is the same: not proposed again
+        else:
+            self.propose_lesson(inp, lid, cause, text)
+        here = [(i, r) for i, r in self.held.lesson_decisions
+                if library_of(r["about"]["library"]) == library_of(inp.value.get("library")) and r["about"]["item"] == lid]
+        for dinp, rec in sorted(here, key=lambda p: (p[1]["made_at"], p[0].sha256)):
+            mark = {"kind": "decision", "input": dinp.sha256, "id": rec["id"]}
+            if (dinp.sha256, rec["id"]) in said and not records.counts(rec)[0]:
                 continue
-            text = item.get("text") if isinstance(item.get("text"), str) else ""
-            named = {g for g in re.findall(r"GOAL-LOE-[0-9]{4,}-[OE]-[0-9]{2,}", text) if g in goals}
-            for cid in re.findall(r"[OE]-[0-9]{2,}", text):
-                named |= {g for g, i in goals.items() if effect_of(i) == cid}
-            if not named:
-                self.ctx.gap(f"GAP-lesson-{item['id']}"[:99], f"A proposal of LEARN for goals, {item['id']}, names no goal or chain item.",
-                             "name the goal in the lesson, or a person reads it and decides", "person")
+            if not records.counts(rec)[0]:
+                if (dinp.sha256, rec["id"]) not in said:
+                    self.ctx.skip(dinp, "counts for nothing: a decision counts only when a person made it", False)
+                    self.ctx.read.append({**mark, "effect": "counts-for-nothing"})
+                    said.add((dinp.sha256, rec["id"]))
                 continue
+            if rec["about"]["item_sha256"] != item.get("sha256"):
+                if (dinp.sha256, rec["id"]) not in said:
+                    self.ctx.read.append({**mark, "effect": "stale"})
+                    said.add((dinp.sha256, rec["id"]))
+                continue
+            rows = self.lesson_rows(lid)
+            done = False
+            if rec["decision"] == "reject":
+                for row in rows:
+                    done = self.drop_row(row, {**mark, "name": dinp.name}, cause) or done
+                effect = "rejected"
+            else:
+                for row in rows:
+                    if self.apply_row(row, {**mark, "name": dinp.name}, cause, text):
+                        done = True
+                    else:
+                        row["text"] = self.ctx.text(f"{phasedoc.ACCEPTED_NOT_APPLIED}. The lesson: {self.ctx.text(text, inp.name, 280)}", inp.name)
+                effect = "applied" if done else "nothing-to-change"
+            if (dinp.sha256, rec["id"]) not in said:
+                self.ctx.read.append({**mark, "effect": "applied" if done else "nothing-to-change"})
+                said.add((dinp.sha256, rec["id"]))
+        if effect == "proposed" and not self.lesson_rows(lid):
+            effect = "nothing-to-change"                           # nothing to change: the goal it names is retired or already as it says
+        self.ctx.read.append({"kind": "lesson", "input": inp.sha256, "id": lid, "effect": effect})
+
+    def propose_lesson(self, inp, lid, cause, text):
+        """The proposed row of a lesson: a change to each goal it names (a retirement where it says to retire, a move of the period where it
+        names one), else a new item to take or leave (a line, the one thing GOALS holds that no record is needed for)."""
+        goals = {i["id"]: i for i in self.final.values() if i["kind"] == GOAL}
+        named = {g for g in re.findall(r"GOAL-LOE-[0-9]{4,}-[OE]-[0-9]{2,}", text) if g in goals}
+        for cid in re.findall(r"[OE]-[0-9]{2,}", text):
+            named |= {g for g, i in goals.items() if effect_of(i) == cid}
+        said = self.ctx.text(text, inp.name, 380)
+        retire, moved = bool(RETIRE_WORD.search(text)), PERIOD_NAMED.search(text)
+        if named:
             for gid in sorted(named):
-                row = f"P-{gid}-{item['id']}"[:99]
-                if row in self.rejected:
-                    continue
-                self.proposed[row] = {"id": row, "item": gid, "change": "changed", "text": self.ctx.text(text, inp.name, 380),
-                                      "cause": {"kind": "upstream-item", "input": inp.sha256, "id": item["id"], "name": inp.name},
-                                      "carried": True}
+                goal = goals[gid]
+                if goal["state"] == "retired" or (not retire and moved and old_choice(goal, "Period") == self.period_named(moved)):
+                    continue                                       # nothing to change: a retired goal never returns; the period is as it says
+                row = f"P-{gid}-{lid}"[:99]
+                self.proposed[row] = {"id": row, "item": gid, "change": "retired" if retire else "changed", "text": said, "cause": cause, "carried": True}
+            return
+        old = next((r for r in self.lesson_rows(lid) if r["item"] is None and r["id"] in self.final), None)
+        ident = old["id"] if old else f"LOE-{next_number(self.old_items, self.held, list(self.final)):04d}"
+        before = self.final.get(ident)
+        if before is not None and before["state"] != "proposed":
+            return
+        self.final[ident] = make_item(ident, LINE, said, [], state="proposed")
+        self.proposed[ident] = {"id": ident, "item": None, "change": "added", "text": said, "cause": cause, "carried": True}
+
+    def period_named(self, found):
+        return self.ctx.text(found.group(1).strip(), "the period a lesson names", 60)
+
+    def decided(self, mark, cause, item):
+        """The cause of a change that a person's decision about a lesson made: the decision, and the lesson as a further cause."""
+        if item in self.cause:
+            further = self.also.setdefault(item, [])
+            further += [c for c in (mark, cause) if c != self.cause[item] and c not in further]
+        else:
+            self.cause[item] = mark
+            self.also[item] = [cause]
+
+    def apply_row(self, row, mark, cause, text):
+        """What GOALS knows how to apply of an accepted lesson: retire a goal; move a goal's period where the lesson names one and the period is
+        not the line's own or the argument's. True where something changed."""
+        item = self.final.get(row["item"]) if row["item"] is not None else None
+        if item is None or item["state"] == "retired":
+            return False
+        if row["change"] == "retired":
+            self.final[row["item"]] = {**item, "state": "retired"}
+            self.proposed = {k: r for k, r in self.proposed.items() if r.get("item") != row["item"] and k != row["item"]}
+            self.decided(mark, cause, row["item"])
+            return True
+        moved = PERIOD_NAMED.search(text)
+        make = self.movable.get(row["item"])
+        if moved and make is not None:
+            new = make(period=self.period_named(moved))
+            if new["sha256"] != item["sha256"]:
+                self.final[row["item"]] = new
+                self.proposed.pop(row["id"], None)
+                self.decided(mark, cause, row["item"])
+                return True
+        return False
+
+    def drop_row(self, row, mark, cause):
+        """A person's reject of a lesson: the row goes; an item it proposed is retired where an earlier document held it, else never made."""
+        self.proposed.pop(row["id"], None)
+        if row["item"] is None:
+            if row["id"] in self.old_items:
+                self.final[row["id"]] = {**self.final[row["id"]], "state": "retired"}
+                self.decided(mark, cause, row["id"])
+            else:
+                self.final.pop(row["id"], None)
+        return True
 
     def decide(self):
         held = self.held
@@ -996,10 +1126,13 @@ def gaps_of(run):
                 "person")
     if chain is not None:
         covered = chain.covered({effect_of(i) for i in goals})
-        for ident, e in sorted(chain.items.items()):
-            if e.kind == "objective" and e.state == "current" and ident not in covered:
-                ctx.gap(f"GAP-under-no-goal-{ident}", f"objective {ident} of the chain is under no goal.",
-                        f"name {ident}, or one of its effects, in the takes_in of a line", "person")
+        bare = [ident for ident, e in sorted(chain.items.items()) if e.kind == "objective" and e.state == "current" and ident not in covered]
+        if len(bare) == 1:
+            ctx.gap(f"GAP-under-no-goal-{bare[0]}", f"objective {bare[0]} of the chain is under no goal.",
+                    f"name {bare[0]}, or one of its effects, in the takes_in of a line", "person")
+        elif bare:
+            ctx.gap("GAP-under-no-goal", "Objectives of the chain are under no goal.",
+                    "name each, or one of its effects, in the takes_in of a line", "person", bare)
     for lid, trouble in sorted(run.line_gaps.items()):
         if lid.startswith("goal "):
             ctx.gap(f"GAP-rests-{lid[5:]}"[:99], f"{lid} rests on {trouble[0]}.", "hand in the Strat2Task document that holds it, or a person decides", "person")
@@ -1008,10 +1141,13 @@ def gaps_of(run):
                     "correct the takes_in of the line, or have Strat2Task settle the item", "person")
     gone = {i["id"] for i in lines if chain is not None and not any(g.get("group") == i["id"] for g in live if g["kind"] == GOAL)
             and not any(g.get("group") == i["id"] for g in final.values() if g["kind"] == GOAL)}
-    for lid in sorted(gone):
-        if lid not in run.line_gaps:
-            ctx.gap(f"GAP-line-{lid}", f"line {lid} has no goal: it names nothing in the chain.",
-                    "name the objectives or effects of the chain it takes in (takes_in), in a line record", "person")
+    bare = [lid for lid in sorted(gone) if lid not in run.line_gaps]
+    if len(bare) == 1:
+        ctx.gap(f"GAP-line-{bare[0]}", f"line {bare[0]} has no goal: it names nothing in the chain.",
+                "name the objectives or effects of the chain it takes in (takes_in), in a line record", "person")
+    elif bare:
+        ctx.gap("GAP-line-no-goal", "Lines have no goal: they name nothing in the chain.",
+                "name the objectives or effects of the chain each takes in (takes_in), in a line record", "person", bare)
     if goals and not any(i["kind"] == AUTHORITY for i in live):
         ctx.gap("GAP-no-authority", "No authority about goals was handed in, so no goal says who decides.",
                 "hand in goals-authority/1 records with an entry for the library goals", "person")

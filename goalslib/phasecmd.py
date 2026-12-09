@@ -4,6 +4,7 @@ import os
 import sys
 
 from . import context, phase
+from .phase import library_of
 from .spine import REGISTRY, inputs, phasedoc, records
 from .spine.canon import canonical
 from .spine.text import is_time  # noqa: F401  (the MCP server reads it from here)
@@ -72,17 +73,36 @@ def run(args, environ=None):
 
 
 def form(kind, args):
-    """`goals outcome new` and `goals issue new`: the blank form of the record, in TOML, with what is known filled in. The form is
-    the spine's (HUB's `records.form`); nothing is written."""
-    if (args.library is None) != (args.item is None):
-        say("name both the library and the item, or neither")
-        return 2
-    if args.library is not None and phase.library_of(args.library) is None:
-        say("the library is not a module of the registry")
-        return 2
-    library = phase.library_of(args.library) if args.library else ""
+    """`goals outcome new DOCUMENT ITEM` and `goals issue new [DOCUMENT [ITEM]]`: the blank form of the record, in TOML, with what is known filled in:
+    the item, its hash, the document's hash and the ready `id` (17.9, E9), and a first comment line where no outcome is written against the kind of
+    item. The older spelling `outcome new LIBRARY ITEM [--sha256 HASH]` stays. The form is the spine's (HUB's `records.form`); nothing is written."""
+    if args.library is not None and os.path.isfile(args.library):
+        found = inputs.read_input(args.library, REGISTRY)
+        if found.kind != "document":
+            say("the file is not a phase document")
+            return 2
+        library = library_of(found.value.get("library"))
+        item = None
+        if args.item is not None:
+            item = next((i for i in found.value.get("items", []) if isinstance(i, dict) and i.get("id") == args.item), None)
+            if item is None:
+                say("the document holds no item of that ID")
+                return 2
+        fill = {"library": library or "", "id": item["id"], "sha256": item.get("sha256", "")} if item else {}
+        if item and REGISTRY.acts(library, item.get("kind")) is False:
+            fill["acts"] = False                                 # E2, E9: no outcome is written against this kind of item
+        fill.update(document=found.sha256, phase=library or "")
+    else:
+        if (args.library is None) != (args.item is None):
+            say("name both the library and the item, or neither")
+            return 2
+        if args.library is not None and phase.library_of(args.library) is None:
+            say("the library is not a module of the registry")
+            return 2
+        library = phase.library_of(args.library) if args.library else ""
+        fill = {"library": library, "id": args.item or "", "sha256": args.sha256, "document": args.document, "phase": args.phase}
     try:
-        text = records.form(kind, library=library, id=args.item or "", sha256=args.sha256, document=args.document, phase=args.phase)
+        text = records.form(kind, **fill)
     except (ValueError, TypeError):
         say("the form cannot be made")
         return 1

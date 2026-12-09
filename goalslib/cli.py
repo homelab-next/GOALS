@@ -93,8 +93,8 @@ def parser():
     for word in ("outcome", "issue"):
         form = sub.add_parser(word, help=f"print a blank phase-{word}/1 form to fill (the form is the spine's)")
         form.add_argument("verb", choices=["new"])
-        form.add_argument("library", nargs="?", help="the library of the item")
-        form.add_argument("item", nargs="?", help="the item's ID")
+        form.add_argument("library", nargs="?", metavar="DOCUMENT", help="the phase document the item is in (or, as before, the library of the item)")
+        form.add_argument("item", nargs="?", metavar="ITEM", help="the item's ID")
         form.add_argument("--sha256", default="", help="the item's own hash, if known")
         form.add_argument("--document", default="", help="(outcome) the data hash of the document acted on")
         form.add_argument("--phase", default="", help="(issue) the module's token, so the issue can be routed")

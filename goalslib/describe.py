@@ -88,7 +88,7 @@ PHASE = {
     "complete_input": "the Strat2Task phase document, goals-line/1 records that name in takes_in the objectives or effects of its chain "
                       "each line takes in and give a period (or --period), and goals-authority/1 records with an entry for the library goals",
     "command": "phase [INPUT ...] [--case ID] [--made-at TIME] [--out DIR] [--context DIR] [--catalogue FILE]... [--period TEXT] [--json]",
-    "forms": ["outcome new LIBRARY ITEM", "issue new [LIBRARY ITEM]"],
+    "forms": ["outcome new DOCUMENT ITEM", "issue new [DOCUMENT [ITEM]]"],
     "reads": {"upstream": "s2t", "also": ["learn", "eval"]},
 }
 
