@@ -203,3 +203,13 @@ Date: 2026-12-09. Rulings on what adopting revision 6 turned up. `part17_patch: 
   rule exercises a lesson that becomes a NEW item and names an existing one in `concerns`; and it says
   `not run: <why>` for the delegation rules of a module with `phase.lessons: "none"`, which section 8 now states.
 - **P9. The plain decision form** offers the `origin` words in its comments, as section 3 says.
+
+### Patch 1, corrected the same day
+
+- **P4 is narrower than first written.** The rows beside each other are those waiting or applied in THIS document.
+  A row applied in an earlier document and only carried is not named: by then it is an item like any other, and
+  both checkers accept an `Also about this item` ID only where it is a `proposed` row or the item a `changes` row is
+  about. Known limit: a lesson accepted in one cycle and a proposal about the same item in a later cycle are not
+  named beside each other; the status page shows the item with both.
+- **Where the rows sit.** On the concerned item, where it is an item of the document, naming every such row; the kit
+  holds this. A module may also put them on each row, naming the others.

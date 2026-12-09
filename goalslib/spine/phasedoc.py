@@ -321,7 +321,7 @@ def for_a_person(data):
     rows = []
     for gap in data.get("gaps", []):
         if gap.get("for") == "person":
-            row = {"kind": "gap", "id": gap.get("id", ""), "text": f"{gap.get('text', '')} To close it: {gap.get('closes', '')}"}
+            row = {"kind": "gap", "id": gap.get("id", ""), "text": f"{stopped(gap.get('text', ''))} To close it: {gap.get('closes', '')}"}
             if isinstance(gap.get("items"), list):               # E5 (b): the row lists the same IDs as the gap
                 row["items"] = list(gap["items"])
             rows.append({**row, "carried": True} if gap.get("carried") else row)
@@ -466,6 +466,20 @@ def display_order(items):
     return out
 
 
+def stopped(text):
+    """A sentence with its stop: `text` as it is when it ends in `.`, `!`, `?` or `:`, else with a `.` (6.1: a gap and what closes it read as two sentences)."""
+    text = str(text)
+    return text if not text.strip() or text.rstrip()[-1] in ".!?:" else text.rstrip() + "."
+
+
+def beside_part(row):
+    """One `beside` row as it is printed: `<label>: <text>`, and `<label>: <ID>: <text>` for an `Also about this item` row, which names a row of this document."""
+    shown = beside_shown(str(row.get("text", "")))
+    if row.get("label") == SAME_ITEM_LABEL and isinstance(row.get("id"), str):
+        return f"{row.get('label', '')}: {row['id']}: {shown}"
+    return f"{row.get('label', '')}: {shown}"
+
+
 def beside_shown(text):
     """A `beside` text as it is printed (C1): at most 200 characters, and a counted note where it was cut."""
     return text if len(text) <= BESIDE_CUT else f"{text[:BESIDE_CUT]} [{len(text) - BESIDE_CUT} more characters]"
@@ -516,7 +530,7 @@ def item_line(item, columns=(), proposals=()):
              if isinstance(r, dict) and r.get("label") not in columns]
     if item.get("recommended") is True:
         parts.append(f"Why: {item.get('because', '')}")
-    parts += [f"{r.get('label', '')}: {beside_shown(str(r.get('text', '')))}" for r in item.get("beside") or [] if isinstance(r, dict)]
+    parts += [beside_part(r) for r in item.get("beside") or [] if isinstance(r, dict)]
     if proposals:                                           # 4.1 (A5): the proposed children, last
         parts.append("Proposals: " + ", ".join(proposal_words(p) if isinstance(p, dict) else str(p) for p in proposals))
     return f"{item.get('id', '')}: " + "; ".join(parts) if parts else ""
@@ -525,7 +539,7 @@ def item_line(item, columns=(), proposals=()):
 def beside_line(item):
     """The line of an item's `beside` rows alone (C1): `<ID>: <label>: <text>; <label>: <text>`."""
     rows = [r for r in item.get("beside") or [] if isinstance(r, dict)]
-    return f"{item.get('id', '')}: " + "; ".join(f"{r.get('label', '')}: {beside_shown(str(r.get('text', '')))}" for r in rows)
+    return f"{item.get('id', '')}: " + "; ".join(beside_part(r) for r in rows)
 
 
 def _tables(items):
@@ -1664,7 +1678,7 @@ def _line_problems(items, work):
         tail = []
         if item.get("recommended") is True:
             tail.append(f"Why: {item.get('because', '')}")
-        tail += [f"{r.get('label', '')}: {beside_shown(str(r.get('text', '')))}" for r in item.get("beside") or [] if isinstance(r, dict)]
+        tail += [beside_part(r) for r in item.get("beside") or [] if isinstance(r, dict)]
         base = list(tail)
         if kids.get(ident):
             tail.append("Proposals: " + ", ".join(proposal_words(k) for k in kids[ident]))
