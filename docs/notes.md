@@ -480,3 +480,8 @@ The vendored spine (seven files), its registry file and `docs/contract-17.md` ar
   `an-item-for-attention-is-not-a-decision`.
 - **The loop.** HUB's walk (read only) into a folder of ours: GOALS documents 1, 2 and 3 pass `hublib.lint` with the inputs the loop test hands them,
   `--registry` HUB's file, 0 problems and 0 notes. A length or a screen count is only reported.
+
+## What is pinned to the hub
+
+The spine code is held byte-equal to HUB's; `registry.toml` is a consistent part of HUB's (every entry it holds equals HUB's, HUB may hold more); `contract-17.md` equals HUB's while both report the same `part17_revision` and `part17_patch`.
+No other HUB document is copied: see HUB's `docs/adopting.md`, section 10 "What a library pins, and what it does not".
