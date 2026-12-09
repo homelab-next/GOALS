@@ -190,9 +190,11 @@ Date: 2026-12-09. Rulings on what adopting revision 6 turned up. `part17_patch: 
   other row's ID in this same document, `text` its text, and it carries no `input`. Both checkers check the ID is a
   row of the document. These rows and the gap are made afresh for every document and never carried. The gap's
   `items` are the row IDs.
-- **P4. Which rows are beside each other.** Rows that came from lessons or proposals and are in this document:
-  waiting, applied in this document, or applied earlier and still carried. The gap is raised only while at least one
-  of them still waits.
+- **P4. Which rows are beside each other.** Rows that came from lessons or proposals and are waiting or applied in
+  THIS document. A row applied in an earlier document and only carried is not named: by then it is an item like any
+  other. The gap is raised only while at least one of the rows still waits. Known limit: a lesson accepted in one
+  cycle and a proposal about the same item in a later cycle are not named beside each other; the status page shows
+  the item with both.
 - **P5. One wording.** A decision that does not count carries the reason `counts` gave, word for word, with a list
   handed in or without one. (The older words "a decision counts only when a person made it" are gone.)
 - **P6. A decision that is not well formed** (`records.problems` finds a fault) is not asked of `counts`: it is
@@ -206,10 +208,8 @@ Date: 2026-12-09. Rulings on what adopting revision 6 turned up. `part17_patch: 
 
 ### Patch 1, corrected the same day
 
-- **P4 is narrower than first written.** The rows beside each other are those waiting or applied in THIS document.
-  A row applied in an earlier document and only carried is not named: by then it is an item like any other, and
-  both checkers accept an `Also about this item` ID only where it is a `proposed` row or the item a `changes` row is
-  about. Known limit: a lesson accepted in one cycle and a proposal about the same item in a later cycle are not
-  named beside each other; the status page shows the item with both.
+- **P4 was first written wider** (it also named rows applied earlier and still carried). It reads above as it now
+  stands.
 - **Where the rows sit.** On the concerned item, where it is an item of the document, naming every such row; the kit
   holds this. A module may also put them on each row, naming the others.
+- **How a person reads them.** `Also about this item: <ID>: <text>`, once per other row; a gap reads as two sentences.
