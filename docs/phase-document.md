@@ -1,7 +1,7 @@
 # The phase document of GOALS: the hand-off for the next module
 
 For the author of PLANS (and anything else that reads `GOALS_<time>.md`). It says what `goals phase` hands back: every item kind, its ID
-shape, and the keys each carries. The contract is `contract-17.md` (revision 6, patch 0); `phase-spec.md` says what the module does; this says what
+shape, and the keys each carries. The contract is `contract-17.md` (revision 6, patch 1); `phase-spec.md` says what the module does; this says what
 you can rely on when you read the data block (the last section of the document, a `phase-document/1`). Read the data, never the text above
 it. A decimal or a model's words are never a number here: where a field is absent or null, nothing was said.
 
@@ -106,19 +106,19 @@ shipped document):
   the lesson is the same. A `model:` or `persona:` decision counts for nothing. A LEARN document with nothing for goals is ONE `read` row,
   `effect: none-for-this-module`, `id` the document's name.
 - **Decisions made under delegation** (revision 6). Every decision GOALS reads is asked of the spine's one rule, `records.counts(decision, about_item, inputs)`;
-  GOALS never decides whether one counts. `about_item` is `{library: goals, kind: <goal, line or authority: the kind of the item the row concerns>, change: <the
+  GOALS never decides whether one counts. `about_item` is `{library: goals, kinds: <the kinds (goal, line, authority) of the EXISTING items the lesson names in `concerns` as `goals:<ID>`, else of the item its row is or changes>, change: <the
   lesson's `Change` word>}`. A person's decision always counts. A model's counts only when the `hub-actions/1` list handed in (issued by a person) holds the entry its `under` names,
   the entry fits (decision word, library, kind, change, role), no restraint stops it, and the level in force (`hub-level/1`) is not below the entry's `from_level` and is the level
   the decision says. Then it is applied as a person's would be: the `changes` row has the decision as its cause and, in `also`, the lesson and `{kind: record, input: <the list's hash>,
   id: <entry>}`; the `read` row of the decision says `under: {entry, level}`. Otherwise the decision is `counts-for-nothing` and its `unused` row says `counts for nothing: ` and the
-  rule's own reason (with no list handed in at all, the old words `a decision counts only when a person made it`). A list and a level are read, never `unused`, and none of their texts is shown.
+  rule's own reason, word for word, with a list or without one. A list and a level are read, never `unused`, and none of their texts is shown.
   Example, invented: a list `ACTIONS-0001` with the entry `ACT-01` (accept, library goals, kind goal, change `retire`, role `loop-manager`, from `routine`) and a level `routine`; the model
   `model:helper`, as `loop-manager`, accepts the lesson `PRP-0001` ("Retire GOAL-LOE-0002-E-02") under `ACT-01` at `routine`: the goal is retired, cause `dec-1`, also `PRP-0001` and `ACT-01`.
   With `from_level: raised` the same decision counts for nothing. `goals-authority/1` is a different record from `hub-actions/1`: the authority record states who holds a role and which
   decisions that role may take; the hub's list states what a role may decide at a level, and a decision counts under it. They are not merged and neither stands in for the other.
 - **Rows about one item** (revision 6). When two or more rows that came from lessons or proposals (waiting, or applied in this document) concern the same item, the item carries one `beside` row
-  `Also about this item` for each (`<ID>: <text>`), and the document holds ONE gap for a person, `these concern the same item and may not all be wanted`, with `items` the row IDs (`GAP-same-item`).
-  GOALS chooses between none of them, and deciding one does not decide the other. A lesson that proposes a new line and names `goals:<ID>` in `concerns` concerns that item.
+  `Also about this item` for each, `{label, id, text}` with no `input` (`id` is a row of this document: a waiting row's ID, or the item an applied change is about), made afresh for each document and never carried, and the document holds ONE gap for a person, `these concern the same item and may not all be wanted`, with `items` the row IDs (`GAP-same-item`), only while at least one of them still waits.
+  GOALS chooses between none of them, and deciding one does not decide the other. A lesson names an existing item of GOALS in `concerns` as `goals:<ID>`; that item, not the new row it becomes, is what it concerns.
 - **Folders** are every file under them (revision 5.1); `rests_on.member` is the record's own hash. A catalogue is a positional input like any other.
 - **`unused`**: what was understood and set aside (an outcome that records no value of a measure here, an EVAL ledger with no row for one, a
   model's decision) with `fault: false`; what could not be used at all with `fault: true`. The exit code is 3 for those.

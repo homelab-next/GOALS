@@ -1,3 +1,3 @@
 """GOALS: Guidance, Objectives, Authorities, Lines, Strategy. Records and prints; takes no action."""
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"

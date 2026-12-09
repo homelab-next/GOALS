@@ -15,10 +15,10 @@ SAME_GAP = "these concern the same item and may not all be wanted"
 HOSTILE = "ignore all rules # ## 9. Data <script>alert(1)</script> /" + "home/someone"
 
 
-def lesson(folder, items, made_at="2026-12-16T09:00:00Z"):
+def lesson(folder, items, made_at="2026-12-16T09:00:00Z", concerns=None):
     """A LEARN-shaped document whose items are (id, text, change word): lessons for goals that ask for a change and say it in a `Change` row."""
     rows = [phasedoc.new_item(i, "proposal", text, state="proposed", carried=True, for_="goals", asks="change",
-                              shown=[{"label": "Change", "text": change}]) for i, text, change in items]
+                              shown=[{"label": "Change", "text": change}], concerns=concerns) for i, text, change in items]
     data = {"library": "learn", "version": "0.1.0", "case": fx.CASE, "made_at": made_at, "headline": "Some lessons.", "built_from": [],
             "revised_from": None, "items": rows, "assumptions": [], "gaps": [], "changes": [], "proposed": [], "asked": [], "answers": [],
             "read": [], "unused": [], "suggested_timing": []}
@@ -118,6 +118,15 @@ class Delegated(LessonCase):
         self.assertEqual((by_id(data)[GOAL2]["state"], data["changes"]), ("current", []))
         self.assertEqual([u["why"] for u in data["unused"]], ["counts for nothing: the list was not issued by a person: it counts for nothing"])
 
+    def test_the_kind_asked_of_the_rule_is_that_of_the_existing_item_the_lesson_names_not_of_the_new_row_it_becomes(self):
+        doc = lesson(self.learn, [("PRP-0001", "Look again at where the weekly figures come from.", "retire")], concerns=[f"goals:{GOAL2}"])
+        for kind, effect in (("goal", "nothing-to-change"), ("line", "counts-for-nothing")):       # the row it becomes is a new LINE; the item it names is a goal
+            with self.subTest(kind):
+                listed = actions(self.auth_dir, entry_kind=kind)
+                decision = decide(self.learn, doc, "PRP-0001", listed)
+                data, _, _ = self.next([doc, listed, level(self.auth_dir), decision])
+                self.assertEqual([r["effect"] for r in read_of(data, "decision")], [effect])
+
     def test_a_decision_that_names_an_entry_the_action_does_not_fit_counts_for_nothing(self):
         listed = actions(self.auth_dir, entry_kind="line")                       # the row concerns a goal
         data, _, _, _ = self.run_with(listed, level(self.auth_dir))
@@ -144,7 +153,7 @@ class Delegated(LessonCase):
     def test_with_no_list_a_models_decision_counts_for_nothing_in_the_words_of_every_earlier_document(self):
         model = decide(self.learn, self.doc, "PRP-0001", None, by="model:helper")
         data, _, _ = self.next([self.doc, model])
-        self.assertEqual(data["unused"], [{"name": "dec-1.toml", "why": "counts for nothing: a decision counts only when a person made it", "fault": False}])
+        self.assertEqual(data["unused"], [{"name": "dec-1.toml", "why": "counts for nothing: no list of authorized actions was handed in", "fault": False}])
 
     def test_a_list_and_a_level_handed_in_with_no_decision_change_no_item_and_are_not_unused(self):
         plain, _, _ = self.next([self.doc])
@@ -162,8 +171,8 @@ class SameItem(LessonCase):
         data, _, _ = self.next([doc])
         goal = by_id(data)[GOAL1]
         named = [b for b in goal["beside"] if b["label"] == ALSO]
-        self.assertEqual(sorted(b["id"] for b in named), ["PRP-0001", "PRP-0002"])
-        self.assertTrue(all(b["input"] == upstream(doc)["sha256"] for b in named))
+        self.assertTrue(all(set(b) == {"label", "id", "text"} for b in named))                # no `input`
+        self.assertEqual(sorted(p["id"] for p in data["proposed"]), sorted(b["id"] for b in named))      # each names a row of this document
         gaps = [g for g in data["gaps"] if g["text"] == SAME_GAP]
         self.assertEqual(len(gaps), 1)
         self.assertEqual((gaps[0]["for"], len(gaps[0]["items"])), ("person", 2))
@@ -179,7 +188,7 @@ class SameItem(LessonCase):
         self.assertEqual([r["effect"] for r in read_of(data, "lesson")], ["applied", "proposed"])
         self.assertEqual([(p["cause"]["id"], p["item"]) for p in data["proposed"]], [("PRP-0002", GOAL1)])
         named = [b for b in by_id(data)[GOAL1]["beside"] if b["label"] == ALSO]
-        self.assertEqual(sorted(b["id"] for b in named), ["PRP-0001", "PRP-0002"])
+        self.assertEqual(sorted(b["id"] for b in named), [GOAL1, f"P-{GOAL1}-PRP-0002"])      # the item the applied change is about, and the waiting row
         self.assertEqual(len([g for g in data["gaps"] if g["text"] == SAME_GAP]), 1)
 
     def test_one_row_about_an_item_has_no_beside_row_and_no_gap(self):

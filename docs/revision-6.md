@@ -171,3 +171,35 @@ decision's), `text` (one line).
 
 What raises or lowers a level. Lists of assets. Who holds a role. Delivery of notices. Gates on executing anything
 (slice 4 reads this same list). The orient check.
+
+## 10. Patch 1 (revision 6, patch 1): what the five libraries found
+
+Date: 2026-12-09. Rulings on what adopting revision 6 turned up. `part17_patch: 1`.
+
+- **P1. The item a decision concerns is the EXISTING item the lesson names.** For a decision about a lesson, the
+  concerned item is found in this order: (1) each entry `<receiving token>:<ID>` of the lesson's `concerns` that names
+  an item of the receiver's document (or of the earlier document it carries from); (2) failing that, the item of the
+  receiver's row the lesson became. So a lesson that adds a prerequisite to STEP-0003 concerns the step, kind `step`,
+  though the row it becomes is a new limit. Where a lesson names several such items, an entry allows the decision
+  only if every one of them fits. Where none can be found, an entry that gives an `about_kind` does not fit, and the
+  reason says the item could not be told. The same reading serves the same-item rule.
+- **P2. A lesson about an existing item of the module it is for names it in `concerns`** as `<token>:<ID>`. Naming it
+  only in a `beside` row is not enough. The kit holds LEARN to it for a proposal whose `beside` rows name an item of
+  another module.
+- **P3. `Also about this item` names rows of THIS document.** Such a `beside` row is `{label, id, text}`: `id` is the
+  other row's ID in this same document, `text` its text, and it carries no `input`. Both checkers check the ID is a
+  row of the document. These rows and the gap are made afresh for every document and never carried. The gap's
+  `items` are the row IDs.
+- **P4. Which rows are beside each other.** Rows that came from lessons or proposals and are in this document:
+  waiting, applied in this document, or applied earlier and still carried. The gap is raised only while at least one
+  of them still waits.
+- **P5. One wording.** A decision that does not count carries the reason `counts` gave, word for word, with a list
+  handed in or without one. (The older words "a decision counts only when a person made it" are gone.)
+- **P6. A decision that is not well formed** (`records.problems` finds a fault) is not asked of `counts`: it is
+  `unused` with `fault: true` and the problem, and has no `read` row. Both checkers accept exactly that.
+- **P7. A decision whose lesson is not handed in** is read as it was before revision 6; `counts` is asked only when
+  the lesson is there to say what it concerns.
+- **P8. The kit** also fails a module that leaves a `hub-actions/1` or `hub-level/1` under `unused`; its same-item
+  rule exercises a lesson that becomes a NEW item and names an existing one in `concerns`; and it says
+  `not run: <why>` for the delegation rules of a module with `phase.lessons: "none"`, which section 8 now states.
+- **P9. The plain decision form** offers the `origin` words in its comments, as section 3 says.

@@ -496,6 +496,13 @@ The vendored spine (seven files), its registry file and `docs/contract-17.md` ar
   not beside, and one test fails if HUB's revision differs from the one vendored. The kit runs all six revision 6 rules against GOALS; none is `not run`.
 - **`goals-authority/1` and `hub-actions/1`** are not merged: the first says who holds a role, the second what a role may decide at a level.
 
+## Phase: following revision 6, patch 1 (version 0.2.1)
+
+Spine, registry and contract are HUB's at 6.1 byte for byte; `describe` says `part17_patch: 1`. P1: `records.counts` is handed the kinds of the existing items the lesson names in
+`concerns` as `goals:<ID>` (else the item of its row). P3/P4: `Also about this item` rows are `{label, id, text}`, made afresh, the gap only while one waits. P5: the reason of
+`counts` is the `unused` wording always; the older words are gone. P6 and P7 were already so (a decision not whole is `unused` with `fault: true` and has no `read` row; a decision
+whose lesson is not handed in is another module's). A document made with no list and no decision is unchanged except `version` and the hashes that follow it.
+
 ## What is pinned to the hub
 
 The spine code is held byte-equal to HUB's; `registry.toml` is a consistent part of HUB's (every entry it holds equals HUB's, HUB may hold more); `contract-17.md` equals HUB's while both report the same `part17_revision` and `part17_patch`.

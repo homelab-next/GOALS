@@ -149,7 +149,7 @@ def form(schema, library="", id="", sha256="", document="", phase="", file="", t
                 f"[becomes]   # the item, in the library's schema\nlibrary = {_s(library)}\nkind = \"\"\nid = \"\"   # optional: the item's own ID\n"
                 f"text = \"\"\n")
     if schema == DECISION:
-        if not isinstance(under, dict):          # the plain form is the one of revision 5, word for word (the committed walk of revision 5.2 holds it)
+        if not isinstance(under, dict):          # the plain form: revision 5's, and from 6.1 (P9) it offers the `origin` words in its comments
             return (f"# {DECISION}: a person's decision about one item, until part 19 defines the hub's own. It names the item, not "
                     f"the document it was read in.\n"
                     f"schema = {_s(DECISION)}\n"
@@ -157,7 +157,9 @@ def form(schema, library="", id="", sha256="", document="", phase="", file="", t
                     f"decision = \"\"   # {', '.join(DECISIONS)}\n"
                     f"reason = \"\"   # one line; required for reject\n"
                     f"by = \"person:\"   # a model's decision counts for nothing\n"
-                    f"made_at = \"\"   # UTC, YYYY-MM-DDTHH:MM:SSZ\n\n"
+                    f"made_at = \"\"   # UTC, YYYY-MM-DDTHH:MM:SSZ\n"
+                    f"# origin = \"\"   # optional: {', '.join(ORIGINS)}; left out it reads as `not stated`\n"
+                    f"# as_role = \"\"   # optional: the role you claim to hold, a plain token\n\n"
                     f"[about]\nlibrary = {_s(library)}\nitem = {_s(id)}\nitem_sha256 = {_s(sha256)}\n"
                     f"# proposal = \"\"   # the ID of the proposed row this accepts or rejects\n")
         return (f"# {DECISION}: a decision about one item, made under a list of authorized actions. It names the item, not "
@@ -521,6 +523,15 @@ def action_unusable(entry, levels, registry=None):
     return None
 
 
+def _kinds(about_item):
+    """The kinds of the items the row a decision is about concerns (revision 6 patch 1, P1): `about_item["kinds"]`, a list, or the one `kind`. Empty:
+    the item could not be told."""
+    item = about_item if isinstance(about_item, dict) else {}
+    if isinstance(item.get("kinds"), list):
+        return [k for k in item["kinds"] if isinstance(k, str)]
+    return [item["kind"]] if isinstance(item.get("kind"), str) else []
+
+
 def _kind_and_change(decision, about_item):
     """(library, kind, change) of the item a decision's row concerns, from `about_item`: a table with `library` (the module whose row is decided:
     for a lesson, the module that received it), `kind` (the kind of the item the row concerns) and `change` (a lesson's `Change` word); an item
@@ -567,11 +578,12 @@ def delegation(decision, about_item=None, inputs=None, registry=None):
     if not (isinstance(issued, str) and PERSON.fullmatch(issued)):                                     # 4
         return no("the list was not issued by a person: it counts for nothing")
     library, kind, change = _kind_and_change(decision, about_item)
+    kinds = _kinds(about_item)
     levels = [w for w in actions.get("levels", []) if isinstance(w, str)] if isinstance(actions.get("levels"), list) else []
     for restraint in actions.get("restraint", []) if isinstance(actions.get("restraint"), list) else []:     # 5
         if not isinstance(restraint, dict):
             return no("a restraint applies that only a person can read (it is not a table)")
-        fits, _ = _matches_item(restraint, library, kind, change, registry, True)
+        fits = any(_matches_item(restraint, library, k, change, registry, True)[0] for k in (kinds or [None]))     # a restraint applies if ANY item fits
         if fits:
             rid = restraint.get("id") if isinstance(restraint.get("id"), str) and TOKEN.fullmatch(restraint["id"]) else "?"
             if restraint.get("never") is True:
@@ -586,9 +598,12 @@ def delegation(decision, about_item=None, inputs=None, registry=None):
         return no(f"the entry {_said(entry.get('id'))} is not usable: {why}")
     if entry["decision"] not in ("either", decision.get("decision")):
         return no(f"the entry {entry['id']} does not match: decision")
-    fits, key = _matches_item(entry, library, kind, change, registry, False)
-    if not fits:
-        return no(f"the entry {entry['id']} does not match: {key}")
+    if "about_kind" in entry and not kinds:                                                            # P1: where no item can be found, an entry that gives a kind does not fit
+        return no(f"the entry {entry['id']} does not match: about_kind (the item the row concerns could not be told)")
+    for one in kinds or [None]:                                                                        # P1: only if EVERY item the lesson names fits
+        fits, key = _matches_item(entry, library, one, change, registry, False)
+        if not fits:
+            return no(f"the entry {entry['id']} does not match: {key}")
     if entry["role"] != "*" and entry["role"] != decision.get("as_role"):
         return no(f"the entry {entry['id']} does not match: role")
     level, notes_ = level_in_force(actions, level_records, decision.get("made_at"))

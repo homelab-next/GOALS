@@ -238,7 +238,7 @@ class DecisionAboutALesson(LessonCase):
                 self.assertEqual([r["effect"] for r in read_of(data, "decision")], ["counts-for-nothing"])
                 self.assertEqual([r["effect"] for r in read_of(data, "lesson")], ["proposed"])
                 self.assertEqual((data["changes"], [p["item"] for p in data["proposed"]], by_id(data)[GOAL2]["state"]), ([], [GOAL2], "current"))
-                self.assertIn({"name": "dec-m.toml", "why": "counts for nothing: a decision counts only when a person made it", "fault": False},
+                self.assertIn({"name": "dec-m.toml", "why": "counts for nothing: no list of authorized actions was handed in", "fault": False},
                               data["unused"])
 
     def test_a_decision_whose_hash_is_not_the_lesson_items_is_stale_and_the_row_stays(self):

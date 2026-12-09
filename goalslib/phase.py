@@ -680,35 +680,44 @@ class Run:
         self.same_item()
         self.place_beside()
 
-    def item_of(self, row):
-        """The item of this document a waiting row concerns: the item it changes; for a row that is a new item, the item its lesson names in `concerns`
-        as `<this token>:<ID>` where this document holds it, else the new item itself."""
-        if row["item"] is not None:
-            return row["item"]
-        cause = row["cause"]
-        lesson = next((i for inp, i in self.held.lessons if inp.sha256 == cause["input"] and i["id"] == cause["id"]), None) if cause["kind"] == "lesson" else None
-        named = [e.partition(":")[2] for e in (lesson or {}).get("concerns") or [] if isinstance(e, str) and e.partition(":")[0] == TOKEN]
-        return next((n for n in named if n in self.final), row["id"])
+    def known(self):
+        """{ID: kind} of the items of this document and of the earlier document it carries from (P1)."""
+        return {**{i: it["kind"] for i, it in self.old_items.items()}, **{i: it["kind"] for i, it in self.final.items()}}
 
-    # -- rows that concern the same item (revision 6): named beside each other, and ONE gap for a person; nothing is chosen between them
+    def lesson_of(self, cause):
+        return next((i for inp, i in self.held.lessons if inp.sha256 == cause.get("input") and i["id"] == cause.get("id")), None) \
+            if cause.get("kind") == "lesson" else None
+
+    def items_of(self, row):
+        """The existing items a waiting row's lesson concerns (P1): those it names in `concerns` as `<this token>:<ID>`, else the item the row is or
+        changes."""
+        lesson = self.lesson_of(row["cause"])
+        found = phasedoc.lesson_concerns(lesson, TOKEN, self.known()) if lesson else []
+        return found or [row["item"] if row["item"] is not None else row["id"]]
+
+    # -- rows that concern the same item (revision 6, P3, P4): named beside each other, made afresh for each document, and ONE gap for a
+    # person while any of them waits; nothing is chosen between them
     def same_item(self):
-        groups = {}
+        groups, waiting = {}, set()
         for row in self.proposed.values():
             cause = row.get("cause")
-            if isinstance(cause, dict) and cause.get("kind") in ("lesson", "proposal") and isinstance(cause.get("input"), str):
-                groups.setdefault(self.item_of(row), []).append((row["id"], row["text"], cause["input"], cause["id"]))
+            if isinstance(cause, dict) and cause.get("kind") in ("lesson", "proposal"):
+                for item in self.items_of(row):
+                    groups.setdefault(item, []).append((row["id"], row["text"]))
+                    waiting.add(item)
         for item, causes in self.applied.items():
             for cause in causes:
-                held = next((i for inp, i in self.held.lessons if inp.sha256 == cause["input"] and i["id"] == cause["id"]), None)
+                held = self.lesson_of(cause)
                 said = (held or {}).get("text") if isinstance((held or {}).get("text"), str) else cause["id"]
-                groups.setdefault(item, []).append((cause["id"], self.ctx.text(said, cause["name"], 280), cause["input"], cause["id"]))
+                groups.setdefault(item, []).append((item, self.ctx.text(said, cause["name"], 280)))
         self.same = {}
         for item, rows in groups.items():
+            rows = sorted(set(rows))
             if len(rows) >= 2 and item in self.final:
-                self.same[item] = [{"label": ALSO_ABOUT, "text": clip(f"{ident}: {text}", 400), "input": sha, "id": source} for ident, text, sha, source in sorted(rows)]
-        if self.same:
+                self.same[item] = [{"label": ALSO_ABOUT, "id": ident, "text": clip(text, 400) or "-"} for ident, text in rows]
+        if any(item in waiting for item in self.same):
             self.ctx.gap("GAP-same-item", SAME_ITEM, "a person decides which of the rows about the same item are wanted; deciding one does not decide the other",
-                         "person", sorted({r["text"].partition(":")[0] for rows in self.same.values() for r in rows}))
+                         "person", sorted({r["id"] for item, rows in self.same.items() if item in waiting for r in rows}))
 
     # -- what was handed in about a measure a goal carries: beside the goal, outside its hash, never a change
     def place_beside(self):
@@ -751,7 +760,7 @@ class Run:
             rows = [dict(r) for r in item.get("beside", []) if r.get("label") != ALSO_ABOUT]
             rows += [r for r in new.get(ident, []) if r not in rows]
             rows += self.same.get(ident, [])
-            rows.sort(key=lambda r: (r["label"], r["text"], r["input"], r.get("id", "")))
+            rows.sort(key=lambda r: (r["label"], r["text"], r.get("input", ""), r.get("id", "")))
             item = {k: v for k, v in item.items() if k != "beside"}
             self.final[ident] = {**item, "beside": rows} if rows else item
 
@@ -1078,25 +1087,26 @@ class Run:
         return self.ctx.text(found.group(1).strip(), "the period a lesson names", 60)
 
     def concerned(self, inp, lesson):
-        """The ID of the item of this document the row a lesson causes concerns (17.4): the item its row is, or changes, else the item its
-        `concerns` names here, else None. Asked again, it answers as the first time, after the row is gone."""
+        """The IDs of the EXISTING items the row a lesson causes concerns (P1): the items its `concerns` names as `<this token>:<ID>`, else the item
+        of the row it became. Asked again, it answers as the first time, after the row is gone."""
         key = (inp.sha256, lesson["id"])
         if key not in self.concern:
-            rows = self.lesson_rows(lesson["id"])
-            found = next((r["item"] or r["id"] for r in rows), None)
-            if found is None:
-                found = next((e.split(":", 1)[1] for e in lesson.get("concerns") or []
-                              if isinstance(e, str) and e.partition(":")[0] == TOKEN and e.partition(":")[2] in self.final), None)
+            known = self.known()
+            found = phasedoc.lesson_concerns(lesson, TOKEN, known)
+            if not found:
+                found = [i for i in (next((r["item"] or r["id"] for r in self.lesson_rows(lesson["id"])), None),) if i in known]
             self.concern[key] = found
         return self.concern[key]
 
-    def count(self, rec, item_id, lesson=None):
+    def count(self, rec, items, lesson=None):
         """(whether the decision counts, the `under` of its `read` row, the cause that names the list and the entry): the one rule of the
-        spine, `records.counts`, asked with the kind of the item the row concerns and the lesson's `Change` word; never decided here."""
-        item = self.final.get(item_id) if item_id is not None else None
+        spine, `records.counts`, asked with the kinds of the items the row concerns and the lesson's `Change` word; never decided here."""
+        known = self.known()
+        items = items if isinstance(items, list) else [items] if items is not None else []
         shown = lesson.get("shown") if isinstance(lesson, dict) else None
         change = next((r.get("text") for r in shown or [] if isinstance(r, dict) and r.get("label") == "Change"), None)
-        ok, why, entry = records.counts(rec, {"library": TOKEN, "kind": item["kind"] if item else None, "change": change}, self.held.loaded)
+        kinds = [known[i] for i in items if i in known]
+        ok, why, entry = records.counts(rec, {"library": TOKEN, "kinds": kinds, "change": change}, self.held.loaded)
         self.why[rec["id"]] = why
         if not ok or entry is None:
             return ok, {}, None
@@ -1105,10 +1115,7 @@ class Run:
 
     def not_counted(self, inp, mark):
         """A decision that counts for nothing: listed under `unused` with the rule's reason, and read so."""
-        why = self.why[mark["id"]]
-        if not any(True for _ in self.held.loaded.records(records.ACTIONS)):
-            why = "a decision counts only when a person made it"             # no list was handed in: the words of every earlier document
-        self.ctx.skip(inp, "counts for nothing: " + why, False)
+        self.ctx.skip(inp, "counts for nothing: " + self.why[mark["id"]], False)
         self.ctx.read.append({**mark, "effect": "counts-for-nothing"})
 
     def decided(self, mark, cause, item, via=None):

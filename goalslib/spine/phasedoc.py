@@ -16,7 +16,7 @@ from . import registry as registry_module
 from .canon import canonical, sha256, sha256_bytes
 from .text import HEX, TEXT_CAP, TOKEN, is_one_line, is_time, one_line
 
-PATCH = 0                         # revision 6 (docs/decisions.md): delegated decisions; patch counts from 0 again
+PATCH = 1                         # revision 6 patch 1 (docs/revision-6.md, section 10: P1 to P9); patch 0 was delegated decisions
 REVISION = 6                      # the revision of part 17 this code follows (docs/contract-17.md)
 SCHEMA = "phase-document/1"
 LABEL = "json phase-document/1"
@@ -100,7 +100,8 @@ _NOT_TAKEN = {"from": (str, 1), "item": (str, 1), "text": (str, 1), "why": (str,
 _REVISED = {"name": (str, 1), "sha256": (str, 1)}
 _REST = {"input": (str, 1), "id": (str, 1), "member": (str, 0)}      # D8: `member` is the hash of the folder member the item rests on
 _SHOWN = {"label": (str, 1), "text": (str, 1)}
-_BESIDE = {"label": (str, 1), "text": (str, 1), "input": (str, 1), "id": (str, 0)}
+_BESIDE = {"label": (str, 1), "text": (str, 1), "input": (str, 0), "id": (str, 0)}      # `input` is required, except on `Also about this item` (6.1, P3)
+SAME_ITEM_LABEL = "Also about this item"
 BESIDE_CUT = 200                                      # C1: a `beside` text is printed cut at this many characters, with a counted note
 _MEASURE = {"id": (str, 1), "kind": ((str, _NULL), 1), "indicator": (str, 1), "target": ((int, bool, dict, _NULL), 1),
             "target_in_words": ((str, _NULL), 1)}
@@ -1204,7 +1205,7 @@ def _argument_problems(data, add):
                 add(f"argument {_short(name)} is a one-line text, a whole number, a boolean, or a list of those")
 
 
-def _beside_problems(item, label, add):
+def _beside_problems(item, label, add, row_ids=()):
     """The rules of a `beside` row (C1): a label, a text and an input hash, and an `id` where the record has one."""
     rows = item.get("beside")
     if rows is None:
@@ -1219,7 +1220,13 @@ def _beside_problems(item, label, add):
             add(f"{label}: beside row {number} needs a label of one to {SHOWN_LABEL_CAP} characters")
         if not _oneline(row.get("text")):
             add(f"{label}: beside row {number} needs its text in one line")
-        if not HEX.fullmatch(row.get("input", "")):
+        if name == SAME_ITEM_LABEL:                      # 6.1 P3: names a row of THIS document: an id, a text, no input
+            if "input" in row:
+                add(f"{label}: beside row {number} ({SAME_ITEM_LABEL}) names a row of this document and has no input")
+            if row.get("id") not in row_ids:
+                add(f"{label}: beside row {number} ({SAME_ITEM_LABEL}) names {_short(row.get('id'))}, which is not a row of this document")
+            continue
+        if not HEX.fullmatch(row.get("input", "") if isinstance(row.get("input", ""), str) else ""):
             add(f"{label}: beside row {number} names its input by the 64-digit hash")
         if "id" in row and not _oneline(row["id"]):
             add(f"{label}: beside row {number}: id is one line, not empty")
@@ -1326,7 +1333,8 @@ def _data_problems(data, registry, file=None):
         if "legend" in item and item["legend"] is not True:
             add(f"{label}: legend is true or absent")
         _shown_problems(item, label, add)
-        _beside_problems(item, label, add)
+        _beside_problems(item, label, add, {r.get('id') for r in data.get('proposed', []) if isinstance(r, dict)}
+                         | {r.get('item') for r in data.get('changes', []) if isinstance(r, dict)})
         _measure_problems(item, label, add)
         if isinstance(item.get("group"), str):
             group_of[ident] = item["group"]
@@ -2004,9 +2012,19 @@ def _input_problems(data, loaded, registry):
             if schema == "phase-outcome/1" and token != "eval" and i.sha256 not in beside_inputs and not view:
                 listed(i.rel, False, "an outcome goes to EVAL")
             about = value.get("about") if isinstance(value.get("about"), dict) else {}
-            if schema == "phase-decision/1" and (about.get("library") == token or _lesson_hit(lessons, about)) \
-                    and not delegation_of(data, value, lessons, token, every)["counts"]:
-                listed(i.rel, False, "a decision that counts for nothing")
+            if schema == "phase-decision/1" and (about.get("library") == token or _lesson_hit(lessons, about)):
+                from . import records as records_module
+                found_ = records_module.problems(value)
+                if found_:                                                   # 6.1 P6: not asked of `counts`: unused with fault: true and the problem; no read row
+                    listed(i.rel, True, "a decision that is not well formed")
+                    if any(r.get("kind") == "decision" and r.get("id") == value.get("id") for r in data.get("read", [])):
+                        add(f"the decision {_short(value.get('id'))} is not well formed and has a read row")
+                else:
+                    said_ = delegation_of(data, value, lessons, token, every)
+                    if not said_["counts"]:
+                        listed(i.rel, False, "a decision that counts for nothing")        # 6.1 P5: the reason `counts` gave, word for word
+                        if not any(r.get("why") == "counts for nothing: " + said_["reason"] for r in named.get(i.rel, []) if not r.get("fault")):
+                            add(f"{_short(i.rel)} counts for nothing and its unused row does not carry the reason: {said_['reason']}")
     # a proposal or a decision whose ID is empty or not a plain token is reported and not used (C10); an ID that two records hold is
     # used by neither
     seen = {}
@@ -2025,6 +2043,9 @@ def _input_problems(data, loaded, registry):
     for i in every:
         if i.kind == "record" and i.value.get("schema") == "phase-decision/1" and _token(i.value.get("id")):
             about = i.value.get("about") if isinstance(i.value.get("about"), dict) else {}
+            from . import records as records_module
+            if records_module.problems(i.value):                              # 6.1 P6: no read row (handled above)
+                continue
             if (about.get("library") == token or _lesson_hit(lessons, about)) and len(seen.get(i.value["id"], [])) == 1 \
                     and ("decision", i.value["id"]) not in rows_read:
                 add(f"the decision {_short(i.value['id'])} is not under read")
@@ -2115,6 +2136,8 @@ def _input_problems(data, loaded, registry):
                     add(f"not_taken_in holds {_short(ident)}, which is not a current item of {_short(row.get('name'))} that nothing rests on")
     for item in data.get("items", []):                  # C1: what a `beside` row names was handed in (or is carried from `revised_from`)
         for row in item.get("beside") or []:
+            if row.get("label") == SAME_ITEM_LABEL:                     # 6.1 P3: a row of this document, checked with the document
+                continue
             key, ident = row.get("input"), row.get("id")
             if key in held:
                 if ident is not None and ident not in held[key]:
@@ -2286,39 +2309,68 @@ def _lesson_of(lessons, about):
     return next((it for _, it, lib in lessons if about.get("library") == lib and about.get("item") == it.get("id")), None)
 
 
-def _concerned_item(data, rec, lessons, token):
-    """The ID of the item of THIS document the row a decision is about concerns, or None (revision 6, 17.4): for a decision about an item of this
-    module, that item; for a decision about a lesson, the item its `proposed` row is or changes (or that a `changes` row caused by the decision
-    changed). Where there is none, the kind of the item is not known and an entry that asks for one is not matched."""
+def lesson_concerns(lesson, token, known):
+    """P1 (1): the IDs, in the order the lesson names them and none twice, of the entries `<token>:<ID>` of a lesson's `concerns` that name an item of the
+    receiving module known to it (`known`: a set of item IDs of its document, or of the earlier document it carries from)."""
+    found = []
+    for entry in lesson.get("concerns") or []:
+        if isinstance(entry, str) and ":" in entry:
+            head, ident = entry.split(":", 1)
+            if head == token and ident in known and ident not in found:
+                found.append(ident)
+    return found
+
+
+def _known_items(data, token, every):
+    """{ID: kind} of the items of this document and of the documents of this module among the inputs (the one it carries from)."""
+    known = {}
+    for inp in every:
+        if inp.kind == "document" and isinstance(inp.value, dict) and _token_of(registry_default(), inp.value.get("library")) == token:
+            known.update({i.get("id"): i.get("kind") for i in inp.value.get("items", []) if isinstance(i, dict)})
+    known.update({i.get("id"): i.get("kind") for i in data.get("items", []) if isinstance(i, dict)})
+    return known
+
+
+def registry_default():
+    from . import registry as registry_module
+    return registry_module.default()
+
+
+def _concerned_items(data, rec, lessons, token, every):
+    """The IDs of the EXISTING items the row a decision is about concerns (revision 6, patch 1, P1). For a decision about an item of this module, that
+    item. For a decision about a lesson: (1) each entry `<token>:<ID>` of the lesson's `concerns` that names an item of this document (or of the earlier
+    document it carries from); failing that (2) the item of this module's row the lesson became (the `changes` row the decision caused, or the
+    `proposed` row of the lesson). None found: `[]`, and the kind of the item is not known."""
     about = rec.get("about") if isinstance(rec.get("about"), dict) else {}
-    have = {i.get("id") for i in data.get("items", [])}
+    known = _known_items(data, token, every)
     if about.get("library") == token:
-        return about.get("item") if about.get("item") in have else None
+        return [about["item"]] if about.get("item") in known else []
     lesson = _lesson_of(lessons, about)
     if lesson is None:
-        return None
+        return []
+    found = lesson_concerns(lesson, token, known)
+    if found:
+        return found
     for row in data.get("changes", []):
         if any(c.get("kind") == "decision" and c.get("id") == rec.get("id") for c in [row.get("cause"), *(row.get("also") or [])] if isinstance(c, dict)):
-            return row.get("item")
+            return [row["item"]] if row.get("item") in known else []
     for row in data.get("proposed", []):
         if any(c.get("kind") == "lesson" and c.get("id") == lesson.get("id") for c in [row.get("cause"), *(row.get("also") or [])] if isinstance(c, dict)):
-            return row.get("item") or row.get("id")
-    for entry in lesson.get("concerns") or []:                       # a lesson that names an item of this module in `concerns` concerns it
-        if isinstance(entry, str) and entry.split(":", 1)[0] == token and entry.split(":", 1)[-1] in have:
-            return entry.split(":", 1)[-1]
-    return None
+            ident = row.get("item") or row.get("id")
+            return [ident] if ident in known else []
+    return []
 
 
 def delegation_of(data, rec, lessons, token, every, item_id=None):
-    """records.delegation for a decision read by a document: the kind of the item the row concerns comes from the document, the change word from the
-    lesson's `Change` row. A fresh import: the spine's records module holds the rule, once."""
+    """records.delegation for a decision read by a document: the kinds of the items the row concerns (P1) come from the document, the change word from
+    the lesson's `Change` row. `item_id` is accepted and ignored: the items are found as P1 says. A fresh import: the spine's records module holds the rule."""
     from . import records
-    item_id = item_id if item_id is not None else _concerned_item(data, rec, lessons, token)
-    item = next((i for i in data.get("items", []) if i.get("id") == item_id), None)
+    known = _known_items(data, token, every)
+    kinds = [known[i] for i in _concerned_items(data, rec, lessons, token, every) if isinstance(known.get(i), str)]
     about = rec.get("about") if isinstance(rec.get("about"), dict) else {}
     lesson = _lesson_of(lessons, about)
     change = next((r.get("text") for r in (lesson or {}).get("shown", []) if isinstance(r, dict) and r.get("label") == "Change"), None)
-    return records.delegation(rec, {"library": token, "kind": item.get("kind") if item else None, "change": change}, every)
+    return records.delegation(rec, {"library": token, "kinds": kinds, "change": change}, every)
 
 
 def _lesson_problems(data, token, registry, lessons, every, add):
