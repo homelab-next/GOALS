@@ -213,3 +213,21 @@ Date: 2026-12-09. Rulings on what adopting revision 6 turned up. `part17_patch: 
 - **Where the rows sit.** On the concerned item, where it is an item of the document, naming every such row; the kit
   holds this. A module may also put them on each row, naming the others.
 - **How a person reads them.** `Also about this item: <ID>: <text>`, once per other row; a gap reads as two sentences.
+
+## 11. Patch 2 (revision 6, patch 2): what the walks showed a person
+
+Date: 2026-12-09. `part17_patch: 2`. Two rulings; both change words a person reads and how the checker reads text,
+nothing about what counts.
+
+- **Q1. The checker never blanks part of the document's own time.** Before 17.8 scans the text for clock times,
+  paths and names, it sets aside the strings it must not judge (handed-in `beside` texts, carried rows, names). A
+  short one (a `beside` text `1`) was blanked wherever it occurred, also inside `made_at`, and the scan then found
+  a broken time and reported it. From patch 2 every occurrence of the document's `made_at` is kept whole: the text
+  is cut at each occurrence of `made_at`, the set-aside strings are blanked in the pieces only, and the pieces are
+  joined again with `made_at`. Both checkers do the same, the independent one by its own code. A short or bare
+  number in a `beside` text is then legal. Nothing else about what is set aside changes.
+- **Q2. The same-item gap names the item.** Its text is `these concern <ID> and may not all be wanted`, where
+  `<ID>` is the item they concern, as P1 finds it; where they concern an item that is not in the document, the
+  `<token>:<ID>` the lessons name. Its `closes` is `decide which of them is wanted; deciding one does not decide the
+  other`. `items` stays the row IDs. The kit checks the new words; the status page says
+  `<n> rows concern <ID> and may not all be wanted` (it already did).

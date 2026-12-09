@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "goalslib"
-version = "0.3.0"
+version = "0.3.1"
 description = "Guidance, objectives, authorities, lines of effort and strategy: records, gaps and exports. Records only."
 readme = "README.md"
 requires-python = ">=3.11"

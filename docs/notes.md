@@ -491,7 +491,7 @@ The vendored spine (seven files), its registry file and `docs/contract-17.md` ar
   `read` row `under`. One that does not is `counts-for-nothing` with the rule's reason in `unused`; with no list among the inputs the older words are kept, so a document
   made with no list is byte-identical to what 0.1.0 wrote (only `version`, and the hashes that follow from it, differ in the shipped examples).
 - **Same item.** The item a row concerns is the item it changes; for a new line a lesson proposes, the item the lesson names as `goals:<ID>` in `concerns`. Rows about one item
-  are named `Also about this item` beside it and are ONE gap (`GAP-same-item`); an earlier document's such rows are recomputed, never carried.
+  are named `Also about this item` beside it and are ONE gap (`GAP-same-item-<ID>`, one gap for each item); an earlier document's such rows are recomputed, never carried.
 - **Beside HUB.** The tests beside HUB were weaker than the siblings': the spine-equality and kit tests skipped silently when HUB reported another revision. They now skip only when HUB is
   not beside, and one test fails if HUB's revision differs from the one vendored. The kit runs all six revision 6 rules against GOALS; none is `not run`.
 - **`goals-authority/1` and `hub-actions/1`** are not merged: the first says who holds a role, the second what a role may decide at a level.
@@ -510,6 +510,13 @@ A `goals-line/1` record may state `rank` (HUB's `docs/orient.md`: the hub reads 
 refused the document; the longer text is the designer's ruling, and HUB reads the whole number the text starts with. A bad rank is read as none (assumption `ASM-rank-<ID>`, and a `RANK` problem in `goals check`).
 `beside` is outside the hash, so a changed rank is the replaced row citing the record, not a `changes` row. A rank-less document is byte-identical to the one made before (the three shipped cycles are unchanged; a new
 `ranked/` example holds the only rank).
+
+## Following revision 6 patch 2 (Q1, Q2), version 0.3.1
+
+The spine (`phasedoc.py`), `contract-17.md` and `revision-6.md` are HUB's at patch 2; `describe` says `part17_patch: 2`. Q1 (the document's own `made_at` is kept whole when strings are set aside) needs nothing of this module.
+**Q2.** The same-item gap reads `these concern <ID> and may not all be wanted`, closing `decide which of them is wanted; deciding one does not decide the other`; `<ID>` is the item the rows concern (always an item of
+the document here). Rows about more than one item give one gap each, `GAP-same-item-<ID>`, with its own row IDs in `items` (before: one `GAP-same-item`). The shipped Strat2Task documents are Strat2Task 0.2.2's
+(commit 50c5dca) again; the three cycles and the ranked example hold no same-item gap, so they changed only in the version (`0.3.1`), the upstream documents they are built from, and the hashes that cover them.
 
 ## What is pinned to the hub
 

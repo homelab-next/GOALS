@@ -50,7 +50,8 @@ LISTED = 4                       # the IDs a gap that sums up many items names b
 RETIRE_WORD = re.compile(r"\bretire\b", re.I)
 ALSO_ABOUT = "Also about this item"
 RANK = "Rank"                                  # the beside row of a line whose record states `rank`
-SAME_ITEM = "these concern the same item and may not all be wanted"
+SAME_ITEM = "these concern {} and may not all be wanted"
+SAME_ITEM_CLOSES = "decide which of them is wanted; deciding one does not decide the other"
 PERIOD_NAMED = re.compile(r"\bperiod(?::| to| of| is)\s+([^.;\n]{1,60})", re.I)       # a lesson that names a period: `period: 2027 Q1`
 
 
@@ -719,9 +720,9 @@ class Run:
             rows = sorted(set(rows))
             if len(rows) >= 2 and item in self.final:
                 self.same[item] = [{"label": ALSO_ABOUT, "id": ident, "text": clip(text, 400) or "-"} for ident, text in rows]
-        if any(item in waiting for item in self.same):
-            self.ctx.gap("GAP-same-item", SAME_ITEM, "a person decides which of the rows about the same item are wanted; deciding one does not decide the other",
-                         "person", sorted({r["id"] for item, rows in self.same.items() if item in waiting for r in rows}))
+        for item, rows in sorted(self.same.items()):
+            if item in waiting:
+                self.ctx.gap(f"GAP-same-item-{item}", SAME_ITEM.format(item), SAME_ITEM_CLOSES, "person", sorted({r["id"] for r in rows}))
 
     # -- what was handed in about a measure a goal carries: beside the goal, outside its hash, never a change
     def place_beside(self):

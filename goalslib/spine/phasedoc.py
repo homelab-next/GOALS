@@ -16,7 +16,7 @@ from . import registry as registry_module
 from .canon import canonical, sha256, sha256_bytes
 from .text import HEX, TEXT_CAP, TOKEN, is_one_line, is_time, one_line
 
-PATCH = 1                         # revision 6 patch 1 (docs/revision-6.md, section 10: P1 to P9); patch 0 was delegated decisions
+PATCH = 2                         # revision 6 patch 2 (docs/revision-6.md, section 11: Q1, Q2); patch 1 was P1 to P9; patch 0 was delegated decisions
 REVISION = 6                      # the revision of part 17 this code follows (docs/contract-17.md)
 SCHEMA = "phase-document/1"
 LABEL = "json phase-document/1"
@@ -1052,6 +1052,17 @@ def scannable(value, path="", skip=None):
     return found, skip
 
 
+def blank_set_aside(text, skip, made_at):
+    """`text` with each string of `skip` replaced by a character that joins no token, except inside the document's own `made_at` (either
+    spelling), which is kept whole: the text is cut at each occurrence of it, the pieces are blanked, and `made_at` is put back (Q1)."""
+    keep = [k for k in (made_at, made_at.replace("-", "").replace(":", "") if isinstance(made_at, str) else None) if isinstance(k, str) and k]
+    pieces = re.split("(" + "|".join(re.escape(k) for k in sorted(keep, key=len, reverse=True)) + ")", text) if keep else [text]
+    for number in range(0, len(pieces), 2):
+        for string in sorted(skip, key=len, reverse=True):
+            pieces[number] = pieces[number].replace(string, "\x00").replace(string.replace("|", "\\|"), "\x00")
+    return "".join(pieces)
+
+
 def _leaks(pairs, made_at, names):
     """The problems of 17.8's 'must not appear' in some (where, string) pairs: an absolute path, the name of the machine or
     the account, a clock time other than `made_at`."""
@@ -1931,8 +1942,7 @@ def check(path, inputs=None, registry=None, names=None):
     if not hand:
         above = text_above(text)
         problems += _text_problems(data, above, skip)
-        for string in sorted(skip, key=len, reverse=True):
-            above = above.replace(string, "\x00").replace(string.replace("|", "\\|"), "\x00")
+        above = blank_set_aside(above, skip, data.get("made_at"))
         found += _leaks([("the text", above)], data.get("made_at"), machine_names() if names is None else names)
     problems += sorted(set(found))
     return problems, notes

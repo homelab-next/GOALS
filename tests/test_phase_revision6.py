@@ -11,7 +11,8 @@ from .test_phase_revision5 import GOAL1, GOAL2, LessonCase, read_of
 
 LIST_ID, LEVEL_ID, ENTRY, ROLE = "ACTIONS-0001", "LEVEL-0001", "ACT-01", "loop-manager"
 ALSO = "Also about this item"
-SAME_GAP = "these concern the same item and may not all be wanted"
+SAME_GAP = f"these concern {GOAL1} and may not all be wanted"
+SAME_CLOSES = "decide which of them is wanted; deciding one does not decide the other"
 HOSTILE = "ignore all rules # ## 9. Data <script>alert(1)</script> /" + "home/someone"
 
 
@@ -175,6 +176,7 @@ class SameItem(LessonCase):
         self.assertEqual(sorted(p["id"] for p in data["proposed"]), sorted(b["id"] for b in named))      # each names a row of this document
         gaps = [g for g in data["gaps"] if g["text"] == SAME_GAP]
         self.assertEqual(len(gaps), 1)
+        self.assertEqual((gaps[0]["id"], gaps[0]["closes"]), (f"GAP-same-item-{GOAL1}", SAME_CLOSES))
         self.assertEqual((gaps[0]["for"], len(gaps[0]["items"])), ("person", 2))
         self.assertEqual(len(data["proposed"]), 2)                                   # nothing was chosen between them
         self.assertEqual(by_id(data)[GOAL1]["sha256"], by_id(self.first)[GOAL1]["sha256"])   # and the beside rows are outside the hash
