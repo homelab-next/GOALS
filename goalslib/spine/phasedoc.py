@@ -16,7 +16,7 @@ from . import registry as registry_module
 from .canon import canonical, sha256, sha256_bytes
 from .text import HEX, TEXT_CAP, TOKEN, is_one_line, is_time, one_line
 
-PATCH = 1                         # revision 5.1 (docs/decisions.md): a folder is every regular file under it
+PATCH = 2                         # revision 5.2 (docs/decisions.md): an item for a module asks for a change or for attention; a proposed child's words; the member of a file that is no record
 REVISION = 5                      # the revision of part 17 this code follows (docs/contract-17.md)
 SCHEMA = "phase-document/1"
 LABEL = "json phase-document/1"
@@ -39,9 +39,15 @@ TOKEN_WORD = re.compile(r"[a-z][a-z0-9]{1,15}")                      # a module 
 SHOWN_LABEL_CAP = 40
 INPUT_KINDS = ("phase-document", "record", "folder", "catalogue", "answer", "text", "unusable")
 NEEDS = ("gap", "proposal", "decision")
+ATTENTION = "attention"             # 5.2 H1: the kind of a row of section 2 that is read, not decided
+ASKS = ("change", "attention")      # 5.2 H1: what an item addressed to a module asks of it
+OPAQUE_NOTE = "some items rest on a file of a folder that is neither a family record nor a phase document: only that the folder holds a file with that hash was checked"     # 5.2 H4
+ATTENTION_HEADING = "### For your attention"
+NO_ASKS = "an item that is for this module and does not say what it asks"     # 5.2 H1: the `stands_for` of the one assumption that reads such an item as `attention`
+PROPOSAL_CUT = 200                  # 5.2 H3: a proposed child's words on its parent's line are cut at this many characters
 READ_KINDS = ("decision", "lesson")
-EFFECTS = ("applied", "nothing-to-change", "stale", "counts-for-nothing", "proposed", "rejected", "none-for-this-module")   # E1: the last three are new
-LESSON_EFFECTS = ("proposed", "applied", "rejected", "nothing-to-change", "stale", "counts-for-nothing", "none-for-this-module")
+EFFECTS = ("applied", "nothing-to-change", "stale", "counts-for-nothing", "proposed", "rejected", "none-for-this-module", "noted")   # E1: the last three are new; 5.2 `noted`
+LESSON_EFFECTS = ("proposed", "applied", "rejected", "nothing-to-change", "stale", "counts-for-nothing", "none-for-this-module", "noted")
 ACCEPTED_NOT_APPLIED = "accepted, and this module does not know how to apply it: a person edits the input"      # E1 (c)
 LESSON_MODULE = "learn"           # E1 (e): the module whose documents hold lessons; a document of it with nothing for this module is read as such
 NAMES_SHOWN = 5                   # E5 (a): an `unused` row that stands for several inputs names the first five
@@ -74,17 +80,17 @@ _ROW = {
     "items": {"id": (str, 1), "kind": (str, 1), "text": (str, 1), "state": (str, 1), "detail": (str, 0), "group": (str, 0),
               "rests_on": (list, 1), "recommended": (bool, 0), "because": (str, 0), "legend": (bool, 0), "shown": (list, 0),
               "measure": (dict, 0), "beside": (list, 0), "concerns": (list, 0), "under": (list, 0), "lane": (str, 0), "for": (str, 0),
-              "sha256": (str, 1), "carried": (bool, 0)},
+              "asks": (str, 0), "sha256": (str, 1), "carried": (bool, 0)},
     "assumptions": {"id": (str, 1), "text": (str, 1), "stands_for": (str, 1), "carried": (bool, 0)},
     "gaps": {"id": (str, 1), "text": (str, 1), "closes": (str, 1), "for": (str, 1), "question": (str, 0), "items": (list, 0),
              "carried": (bool, 0)},
-    "for_a_person": {"kind": (str, 1), "id": (str, 1), "text": (str, 1), "items": (list, 0), "carried": (bool, 0)},
+    "for_a_person": {"kind": (str, 1), "id": (str, 1), "text": (str, 1), "items": (list, 0), "carried": (bool, 0), "from": (str, 0)},
     "changes": {"item": (str, 1), "change": (str, 1), "cause": (dict, 1), "also": (list, 0)},
     "proposed": {"id": (str, 1), "item": ((str, _NULL), 1), "change": (str, 1), "text": (str, 1), "cause": (dict, 1),
                  "also": (list, 0), "carried": (bool, 0)},
     "asked": {"id": (str, 1), "module": (str, 1), "question": (str, 1)},
     "answers": {"asked": (str, 1), "input": (str, 1)},
-    "read": {"kind": (str, 1), "input": (str, 1), "id": (str, 1), "effect": (str, 1)},
+    "read": {"kind": (str, 1), "input": (str, 1), "id": (str, 1), "effect": (str, 1), "from": (str, 0), "text": (str, 0)},
     "unused": {"name": (str, 1), "why": (str, 1), "fault": (bool, 1), "role": (str, 0), "count": (int, 0), "names": (list, 0)},
     "suggested_timing": {"text": (str, 1), "label": (str, 1), "carried": (bool, 0)},
 }
@@ -126,6 +132,8 @@ def item_sha256(item):
             pre[key] = sorted(item[key])
     if isinstance(item.get("for"), str):                    # D7: the module the item is addressed to, in the preimage only where present
         pre["for"] = item["for"]
+    if isinstance(item.get("asks"), str):                   # 5.2 H1: what the item asks of the module it is for, in the preimage only where present
+        pre["asks"] = item["asks"]
     return sha256(pre)                                      # `lane` (D6), `beside` (C1) and `state` are not in it
 
 
@@ -140,7 +148,7 @@ def text_hash(text):
 
 
 def new_item(id, kind, text, state="current", rests_on=(), recommended=False, because=None, detail=None, group=None,
-             carried=False, legend=False, shown=None, measure=None, beside=None, concerns=None, under=None, lane=None, for_=None):
+             carried=False, legend=False, shown=None, measure=None, beside=None, concerns=None, under=None, lane=None, for_=None, asks=None):
     """An item as a module builds it; `prepare` fills its sha256."""
     item = {"id": id, "kind": kind, "text": text, "state": state, "rests_on": [dict(row) for row in rests_on]}
     if recommended:
@@ -165,6 +173,8 @@ def new_item(id, kind, text, state="current", rests_on=(), recommended=False, be
         item["lane"] = lane
     if for_:
         item["for"] = for_
+    if asks:
+        item["asks"] = asks
     if carried:
         item["carried"] = True
     return item
@@ -322,6 +332,9 @@ def for_a_person(data):
     for note in data.get("read", []):
         if note.get("effect") == "stale":
             rows.append({"kind": "decision", "id": note.get("id", ""), "text": STALE})
+    for note in data.get("read", []):                         # 5.2 H1: an item that asks for attention is read, not decided; it is listed last
+        if note.get("kind") == "lesson" and note.get("effect") == "noted":
+            rows.append({"kind": ATTENTION, "id": note.get("id", ""), "from": note.get("from", ""), "text": note.get("text", "")})
     return rows
 
 
@@ -484,6 +497,16 @@ def proposal_kid_ids(items):
     return out
 
 
+def attention_line(row):
+    """5.2 H1: one line of `### For your attention`: the sending module, the item's ID and its text."""
+    return f"{row.get('from', '')} {row.get('id', '')}: {row.get('text', '')}"
+
+
+def proposal_words(kid):
+    """5.2 H3: a proposed child as its parent's line prints it: `<ID>: <its text>`, the text cut as a `beside` text is (counted note)."""
+    return f"{kid.get('id', '')}: {beside_shown(str(kid.get('text', '')))}"
+
+
 def item_line(item, columns=(), proposals=()):
     """The one line printed under the tables of a group for an item (C1, D11): `<ID>: <label>: <text>; <label>: <text>`, the item's ID,
     then the rows in this order, joined by `; `: each `shown` row whose label is not a column of its table, then `Why: <because>` for a
@@ -494,7 +517,7 @@ def item_line(item, columns=(), proposals=()):
         parts.append(f"Why: {item.get('because', '')}")
     parts += [f"{r.get('label', '')}: {beside_shown(str(r.get('text', '')))}" for r in item.get("beside") or [] if isinstance(r, dict)]
     if proposals:                                           # 4.1 (A5): the proposed children, last
-        parts.append("Proposals: " + ", ".join(str(p) for p in proposals))
+        parts.append("Proposals: " + ", ".join(proposal_words(p) if isinstance(p, dict) else str(p) for p in proposals))
     return f"{item.get('id', '')}: " + "; ".join(parts) if parts else ""
 
 
@@ -578,7 +601,7 @@ def _tables(items):
                     mine = {r.get("label"): r.get("text") for r in item.get("shown") or [] if isinstance(r, dict)}
                     line += [mine.get(label, "") for label in labels]
                     body.append(line)
-                    lines.append(item_line(item, labels, [k.get('id') for k in kids_of.get(item.get('id'), [])]))
+                    lines.append(item_line(item, labels, kids_of.get(item.get('id'), [])))
                 out += _table(head, body)
                 lines = [x for x in lines if x]                  # 4.1 (A4): the lines of a table are printed directly under it
                 if lines:
@@ -631,9 +654,12 @@ def render_text(data):
     g = data.get
     out = [f"# {g('headline') or 'A phase document'}", "", module_line(data), ""]
     out += ["## 2. Needs a person", ""]
-    needs = g("for_a_person", [])
+    needs = [r for r in g("for_a_person", []) if r.get("kind") != ATTENTION]
     out += _table(["Kind", "ID", "What is needed"], [[r.get("kind"), r.get("id"), with_items(r.get("text"), r.get("items"))] for r in needs]) \
         if needs else ["Nothing waits for a person."]
+    noted = [r for r in g("for_a_person", []) if r.get("kind") == ATTENTION]
+    if noted:
+        out += ["", ATTENTION_HEADING, ""] + [attention_line(r) for r in noted]
     out += ["", "## 3. What to do", ""] + _items_section(g("items", []))
     out += ["", "## 4. Assumptions", ""]
     rows = g("assumptions", [])
@@ -1315,6 +1341,11 @@ def _data_problems(data, registry, file=None):
                 add(f"{label}: an item grouped under another item takes that item's lane and carries none of its own")
         if "for" in item:                                    # D7: the module the item is addressed to
             _module_ok(registry, item["for"], f"{label}: for", problems)
+        if "asks" in item:                                   # 5.2 H1: what it asks of that module
+            if item["asks"] not in ASKS:
+                add(f"{label}: asks is `change` or `attention`")
+            if "for" not in item:
+                add(f"{label}: asks is only for an item that is `for` a module")
         shape = registry.id_shape(data.get("library"), item.get("kind"))
         if shape is not None and not shape.fullmatch(ident):
             add(f"{label} is not of the shape of a {item.get('kind')} ID")
@@ -1411,30 +1442,32 @@ def _data_problems(data, registry, file=None):
         if item.get("state") == "proposed" and proposed.get(ident, {}).get("item", 1) is not None:
             add(f"item {_short(ident)} is proposed and no proposed row says so")
     # section 2 is derived: nothing more, nothing less
-    want = {(r["kind"], r["id"]): r for r in for_a_person(data)}
+    want = {(r["kind"], r["id"], r.get("from")): r for r in for_a_person(data)}
     have = {}
     for row in data.get("for_a_person", []):
-        key = (row.get("kind"), row.get("id"))
+        key = (row.get("kind"), row.get("id"), row.get("from") if row.get("kind") == ATTENTION else None)
         if key in have:
             add(f"section 2 lists {_short(key[1])} twice")
         have[key] = row
-        if row.get("kind") not in NEEDS:
-            add("a row of section 2 is a gap, a proposal or a decision")
+        if row.get("kind") not in NEEDS + (ATTENTION,):
+            add("a row of section 2 is a gap, a proposal, a decision or something for attention")
         elif key not in want:
             add(f"a row of section 2 points at {_short(key[1])}, which is not for a person")
         if not _oneline(row.get("text")):
             add(f"a row of section 2 needs its line ({_short(key[1])})")
         elif key in want and want[key]["text"] == STALE and row["text"] != STALE:
             add(f"the row of section 2 for a stale decision says: {STALE}")
+        elif row.get("kind") == ATTENTION and key in want and row.get("text") != want[key]["text"]:
+            add(f"the row for attention {_short(key[1])} says what the read row says")
     for key in want:
         if key not in have:
             add(f"section 2 does not list {key[0]} {_short(key[1])}")
     for gap in data.get("gaps", []):               # E5 (b): the row of a gap for a person lists the gap's items
-        row = have.get(("gap", gap.get("id")))
+        row = have.get(("gap", gap.get("id"), None))
         if gap.get("for") == "person" and row is not None and row.get("items") != gap.get("items"):
             add(f"the row of section 2 for gap {_short(gap.get('id'))} lists the same items as the gap")
     for gap in data.get("gaps", []):               # C5: the row of a gap for a person holds the gap and what closes it
-        row = have.get(("gap", gap.get("id")))
+        row = have.get(("gap", gap.get("id"), None))
         if gap.get("for") == "person" and row is not None and isinstance(row.get("text"), str) and \
                 not (_norm(gap.get("text", "")) in _norm(row["text"]) and _norm(gap.get("closes", "")) in _norm(row["text"])):
             add(f"the row of section 2 for gap {_short(gap.get('id'))} holds the gap and what would close it")
@@ -1482,8 +1515,12 @@ def _data_problems(data, registry, file=None):
         if row.get("kind") not in READ_KINDS or row.get("effect") not in EFFECTS or not HEX.fullmatch(row.get("input", "")) \
                 or not _oneline(row.get("id")):
             add("a read row is {kind: decision or lesson, input, id, effect}")
-        elif row["kind"] == "decision" and row["effect"] in ("proposed", "rejected", "none-for-this-module"):
+        elif row["kind"] == "decision" and row["effect"] in ("proposed", "rejected", "none-for-this-module", "noted"):
             add(f"a read row of a decision has the effect {row['effect']}, which is a lesson's (E1)")
+        elif (row["effect"] == "noted") != ("from" in row and "text" in row) or (("from" in row) != ("text" in row)):
+            add(f"the read row {_short(row.get('id'))}: `from` (the sending module) and `text` come together, and only with the effect noted (5.2 H1)")
+        elif row["effect"] == "noted" and not (_oneline(row["from"]) and _oneline(row["text"])):
+            add(f"the read row {_short(row.get('id'))}: from and text are one line")
     for row in data.get("unused", []):
         if not _oneline(row.get("name")) or not _oneline(row.get("why")) or row.get("role", "earlier") != "earlier":
             add("an unused row is {name, why, fault} and may carry role: earlier, and count with names")
@@ -1550,6 +1587,7 @@ def _text_problems(data, above, skip=()):
         found += _not_taken_problems(data, changed)
         found += _proposal_problems(data, work, _without_not_carried(changed))
         found += _gap_problems(data, lines[at[3] + 1:at[4]])
+        found += _attention_problems(data, lines[at[0] + 1:at[1]])
         found += _listing_problems(data, "\n".join(lines[at[0] + 1:at[1]]), "\n".join(lines[at[3] + 1:at[4]]), "\n".join(lines[at[6] + 1:at[7]]))
         found += _line_problems(data.get("items", []), work)
         found += _lane_problems(data.get("items", []), work)
@@ -1616,16 +1654,19 @@ def _line_problems(items, work):
         if item.get("recommended") is True:
             tail.append(f"Why: {item.get('because', '')}")
         tail += [f"{r.get('label', '')}: {beside_shown(str(r.get('text', '')))}" for r in item.get("beside") or [] if isinstance(r, dict)]
+        base = list(tail)
         if kids.get(ident):
-            tail.append("Proposals: " + ", ".join(str(k.get("id")) for k in kids[ident]))
+            tail.append("Proposals: " + ", ".join(proposal_words(k) for k in kids[ident]))
         shown = [f"{r.get('label', '')}: {r.get('text', '')}" for r in item.get("shown") or [] if isinstance(r, dict)]
         at_ = _row_at(work, ident)
         end_ = next((n for n in range((at_ or 0) + 1, len(work)) if work[n].startswith("*") or work[n] == LEGEND_HEADING), len(work)) \
             if at_ is not None else len(work)
         lines = [x for x in work[(at_ + 1 if at_ is not None else 0):end_] if x.startswith(f"{ident}: ") and not x.startswith("|")]   # 4.1 (A4)
         if tail:
-            end = "; ".join(tail)
-            good = [x for x in lines if x.endswith(end) and _is_run(x[len(f"{ident}: "):len(x) - len(end)], shown)]
+            ends = ["; ".join(tail)]
+            if kids.get(ident):                                # 5.2 H3: a line of 5.1, with the bare IDs, is still read
+                ends.append("; ".join([*base, "Proposals: " + ", ".join(str(k.get("id")) for k in kids[ident])]))
+            good = [x for end in ends for x in lines if x.endswith(end) and _is_run(x[len(f"{ident}: "):len(x) - len(end)], shown)]
             if not good:
                 found.append(f"{_short(ident)} has beside rows, proposals or is a recommendation and `What to do` has no line `ID: label: text; ...` for it directly under its table")
             else:
@@ -1760,6 +1801,21 @@ def _listing_problems(data, need, gaps, built):
     for row in data.get("unused", []):
         if "count" in row and _norm(unused_name(row)) not in _norm(built):
             found.append(f"the unused row {_short(row.get('name'))} does not print its count and its names")
+    return found
+
+
+def _attention_problems(data, section):
+    """5.2 H1: what asks only for attention is the last of section 2, under `### For your attention`, one line each (the sending module, the
+    item's ID, its text); the heading is there exactly when there is such a row, and the rows of the table are never these."""
+    rows = [r for r in data.get("for_a_person", []) if r.get("kind") == ATTENTION]
+    marks = [n for n, line in enumerate(section) if line == ATTENTION_HEADING]
+    if len(marks) > 1 or bool(marks) != bool(rows):
+        return [f"`{ATTENTION_HEADING}` is printed once when something asks for attention, and not otherwise"]
+    found = []
+    if rows:
+        tail = [x for x in section[marks[0] + 1:] if x != ""]
+        if tail != [attention_line(r) for r in rows]:
+            found.append(f"under `{ATTENTION_HEADING}` there is one line for each row for attention, `<module> <ID>: <text>`, in the order of `for_a_person`, and nothing else")
     return found
 
 
@@ -1974,6 +2030,8 @@ def _input_problems(data, loaded, registry):
     held = loaded.ids_by_hash()
     carried = {i.get("id"): i for i in old.get("items", [])} if old else {}
     items = {i.get("id"): i for i in data.get("items", [])}
+    opaque_noted = []
+    opaque = {h for i in every if i.kind == "folder" for _, h in i.files if h not in held}      # 5.2 H4: a file of a folder that is no record or document
     for item in data.get("items", []):
         for rest in item.get("rests_on", []):
             key, ident = rest.get("input"), rest.get("id")
@@ -1982,6 +2040,11 @@ def _input_problems(data, loaded, registry):
                 folder = by_hash.get(key)
                 if folder is None or folder.kind != "folder" or member not in {h for _, h in folder.files}:
                     add(f"item {_short(item.get('id'))} rests on a member that is not a record of the folder its input names")
+                elif member in opaque:                       # 5.2 H4: a file this checker cannot read: only that the folder holds it is checked
+                    if not opaque_noted:
+                        notes.append(OPAQUE_NOTE)
+                        opaque_noted.append(True)
+                    continue
                 elif ident not in held.get(member, set()):
                     add(f"item {_short(item.get('id'))} rests on {_short(ident)}, which the member it names does not hold")
             if key in held:
@@ -2063,6 +2126,11 @@ def _input_problems(data, loaded, registry):
                 if cause.get("kind") == "argument":
                     continue
                 holders = _holders(by_hash, cause.get("input"))
+                if not holders and cause.get("input") in opaque:          # 5.2 H4: the file of a folder this checker cannot read
+                    if not opaque_noted:
+                        notes.append(OPAQUE_NOTE)
+                        opaque_noted.append(True)
+                    continue
                 if not holders:
                     if not (table == "proposed" and old is not None and row in old.get("proposed", [])):
                         add(f"the cause of {name} is not among the inputs")
@@ -2108,6 +2176,8 @@ def _input_problems(data, loaded, registry):
                         if becomes.get("library") != token or (becomes.get("id") and becomes["id"] != item_id and applied):
                             add(f"the proposal cited for {name} is for another item")
                 elif kind == "lesson":
+                    if any(it.get("id") == wanted and inp.sha256 == cause.get("input") and asks_of(it) == "attention" for inp, it, _ in lessons):
+                        add(f"{name} is made from a lesson that asks only for attention: nothing is proposed or changed from it (5.2 H1)")
                     if not any(wanted in _lesson_ids(h) for h in holders) and not any(
                             h.sha256 == inp.sha256 and wanted == it.get("id") for h in holders for inp, it, _ in lessons):
                         add(f"the lesson cited for {name} is not in its input")
@@ -2170,6 +2240,12 @@ def _lessons_for(token, every, registry):
     return found
 
 
+def asks_of(item):
+    """5.2 H1: what an item that is `for` a module asks of it: `change`, or `attention` (also where it says nothing, or something else:
+    nothing is put up for a decision that was not marked as a change)."""
+    return "change" if item.get("asks") == "change" else "attention"
+
+
 def _lesson_hit(lessons, about):
     """E1 (c): whether a decision's `about` names a lesson item addressed to this module (its library and its ID)."""
     return any(about.get("library") == lib and about.get("item") == it.get("id") for _, it, lib in lessons)
@@ -2180,9 +2256,17 @@ def _lesson_problems(data, token, registry, lessons, every, add):
     document handed in that holds nothing for it; no other row names a handed-in document."""
     held = {(r.get("input"), r.get("id")): r for r in data.get("read", []) if r.get("kind") == "lesson"}
     addressed = {(i.sha256, it.get("id")) for i, it, _ in lessons}
-    for inp, it, _ in lessons:
-        if (inp.sha256, it.get("id")) not in held:
+    for inp, it, lib in lessons:
+        row = held.get((inp.sha256, it.get("id")))
+        if row is None:
             add(f"the lesson {_short(it.get('id'))} of {_short(inp.name)} is addressed to this module and is not under read")
+        elif asks_of(it) == "attention":                      # 5.2 H1: read, once, as noted; nothing is put up for a decision
+            if row.get("effect") != "noted" or row.get("from") != lib or row.get("text") != it.get("text"):
+                add(f"the lesson {_short(it.get('id'))} of {_short(inp.name)} asks for attention: it is read once with the effect noted, and says who sent it and its text")
+        elif row.get("effect") == "noted":
+            add(f"the lesson {_short(it.get('id'))} of {_short(inp.name)} asks for a change: it is not only noted")
+    if any("asks" not in it for _, it, _ in lessons) and not any(a.get("stands_for") == NO_ASKS for a in data.get("assumptions", [])):
+        add("an item for this module says nothing of what it asks, and no assumption says it was read as attention (5.2 H1)")
     docs = {i.sha256: i for i in every if i.kind == "document" and isinstance(i.value, dict)}
     nothing = {i.sha256 for i, _, _ in lessons}
     for sha, inp in sorted(docs.items()):
